@@ -5,20 +5,24 @@ public class TenderDocument
     public int Id { get; private set; }
     public int TenderId { get; private set; }
     public string FileName { get; private set; } = default!;
-    public string FilePath { get; private set; } = default!;
+    public string? FilePath { get; private set; }
+    public byte[] Content { get; private set; } = default!;
+    public string ContentType { get; private set; } = "application/octet-stream";
     public DateTime UploadedAt { get; private set; } = DateTime.UtcNow;
 
-    // Navigation property
     public Tender Tender { get; private set; } = default!;
 
     private TenderDocument() { }
 
-    public TenderDocument(int tenderId, string fileName, string filePath)
+    public TenderDocument(int tenderId, string fileName, byte[] content, string contentType)
     {
-        TenderId = tenderId;
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
+
+        TenderId = tenderId;
         FileName = fileName;
-        FilePath = filePath;
+        Content = content;
+        ContentType = contentType;
     }
 }

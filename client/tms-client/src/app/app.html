@@ -1,0 +1,8 @@
+<!-- Show public navbar ONLY when user is NOT logged in -->
+@if (!authService.isAuthenticated()) {
+  <app-navbar />
+}
+
+<main>
+  <router-outlet />
+</main>

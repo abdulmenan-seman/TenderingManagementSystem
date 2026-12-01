@@ -14,7 +14,7 @@ public class Bid
 
     // Navigation properties
     public Tender Tender { get; private set; } = default!;
-    public User Supplier { get; private set; } = default!;
+
 
     private readonly List<BidDocument> _documents = new();
     public IReadOnlyCollection<BidDocument> Documents => _documents.AsReadOnly();
@@ -40,6 +40,14 @@ public class Bid
     public void UpdateStatus(BidStatus newStatus)
     {
         Status = newStatus;
+    }
+
+    public void Withdraw()
+    {
+        if (Status != BidStatus.Submitted)
+            throw new InvalidOperationException("Only submitted bids can be withdrawn.");
+
+        IsDeleted = true;
     }
 }
 
