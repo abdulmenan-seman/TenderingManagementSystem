@@ -1,0 +1,36 @@
+databases:
+  - name: tms-db
+    databaseName: tendermsdb
+    user: tmsuser
+    plan: free
+
+services:
+  - type: web
+    name: tms-api
+    runtime: docker
+    plan: free
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - server/**
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__TenderMsDb
+        fromDatabase:
+          name: tms-db
+          property: connectionString
+      - key: JwtSettings__Secret
+        generateValue: true
+      - key: JwtSettings__Issuer
+        value: TmsApi
+      - key: JwtSettings__Audience
+        value: TmsClient
+      - key: JwtSettings__ExpiryInMinutes
+        value: "60"
+      - key: JwtSettings__RefreshTokenExpiryInDays
+        value: "7"
+      - key: ALLOWED_ORIGINS
+        value: https://your-vercel-app.vercel.app

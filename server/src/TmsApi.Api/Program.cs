@@ -3,9 +3,11 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using Scalar.AspNetCore;
 using TmsApi.Api.Middleware;
 using TmsApi.Application.Common.Interfaces;
@@ -17,10 +19,24 @@ using TmsApi.Infrastructure.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Bind to Render's injected PORT when running in container platforms
+var renderPort = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(renderPort))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{renderPort}");
+}
+
 // 1. Controller & Native OpenAPI Setup
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 // 2. Global Exception Handling
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -32,11 +48,11 @@ builder.Services.AddAntiforgery(options =>
     options.HeaderName = "X-XSRF-TOKEN";
 });
 
-// 4. DbContext Registration (PostgreSQL)
+// 4. DbContext Registration (PostgreSQL - supports ADO.NET strings and Render postgres:// URIs)
+var postgresConnectionString = ResolvePostgresConnectionString(builder.Configuration);
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(
-        builder.Configuration.GetConnectionString("TenderMsDb") 
-            ?? throw new InvalidOperationException("Connection string 'TenderMsDb' not found."),
+        postgresConnectionString,
         b => b.MigrationsAssembly(typeof(TmsDbContext).Assembly.FullName)));
 
 builder.Services.AddScoped<ITmsDbContext>(provider => provider.GetRequiredService<TmsDbContext>());
@@ -106,9 +122,7 @@ builder.Services.AddOpenApi(options =>
 });
 
 // 8. CORS Policy Configuration
-var allowedOrigins = builder.Configuration
-    .GetSection("AllowedOrigins").Get<string[]>() 
-    ?? new[] { "http://localhost:4200" };
+var allowedOrigins = ResolveAllowedOrigins(builder.Configuration);
 
 builder.Services.AddCors(options =>
 {
@@ -139,24 +153,25 @@ var app = builder.Build();
 
 // 10. Middleware Pipeline Configuration
 app.UseExceptionHandler();
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference(options =>
-{
-    options
-        .WithTitle("Tendering Management System API")
-        .WithTheme(ScalarTheme.Purple)
-        .WithPreferredScheme("Bearer")
-        .WithHttpBearerAuthentication(bearer =>
-        {
-            bearer.Token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJuYW1laWQiOiIzIiwiZW1haWwiOiJhbGVtQGdtYWlsLmNvbSIsInVuaXF1ZV9uYW1lIjoiQWxlbSBUZWtlbHUiLCJyb2xlIjoiVGVuZGVyT2ZmaWNlciIsIm5iZiI6MTc4NzczMzQzNSwiZXhwIjoxNzg3NzM0MzM1LCJpYXQiOjE3ODc3MzM0MzUsImlzcyI6IlRtc0FwaSIsImF1ZCI6IlRtc0NsaWVudCJ9.J9MVTIsvjt2sCKeP25rK5n8lZtAd-UCG6_si8yU1PVY";
-        });
-});
+    {
+        options
+            .WithTitle("Tendering Management System API")
+            .WithTheme(ScalarTheme.Purple)
+            .WithPreferredScheme("Bearer")
+            .WithHttpBearerAuthentication(bearer =>
+            {
+                bearer.Token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJuYW1laWQiOiIzIiwiZW1haWwiOiJhbGVtQGdtYWlsLmNvbSIsInVuaXF1ZV9uYW1lIjoiQWxlbSBUZWtlbHUiLCJyb2xlIjoiVGVuZGVyT2ZmaWNlciIsIm5iZiI6MTc4NzczMzQzNSwiZXhwIjoxNzg3NzM0MzM1LCJpYXQiOjE3ODc3MzM0MzUsImlzcyI6IlRtc0FwaSIsImF1ZCI6IlRtc0NsaWVudCJ9.J9MVTIsvjt2sCKeP25rK5n8lZtAd-UCG6_si8yU1PVY";
+            });
+    });
+    app.UseHttpsRedirection();
 }
 
-app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("TmsClient");
 app.UseRateLimiter();
@@ -176,27 +191,89 @@ app.Use(async (context, next) =>
         {
             HttpOnly = false, // Readable by Angular HttpClient Cookie Anti-XSRF Interceptor
             Secure = !builder.Environment.IsDevelopment(),
-            SameSite = SameSiteMode.Strict
+            SameSite = builder.Environment.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None
         });
     }
     await next(context);
 });
 
+app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = DateTime.UtcNow }))
+    .AllowAnonymous();
+
 app.MapControllers();
 
-// 12. Automatic Database Seeding (Roles & System Administrator)
+// 12. Automatic EF Core Migration & Database Seeding (Roles & System Administrator)
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     try
     {
+        var dbContext = services.GetRequiredService<TmsDbContext>();
+        await dbContext.Database.MigrateAsync();
         await DatabaseSeeder.SeedRolesAndAdminAsync(services);
     }
     catch (Exception ex)
     {
         var logger = services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "An error occurred while seeding Identity roles and the admin user.");
+        logger.LogError(ex, "An error occurred while migrating or seeding the database.");
     }
 }
 
 app.Run();
+
+static string ResolvePostgresConnectionString(IConfiguration configuration)
+{
+    var raw = configuration.GetConnectionString("TenderMsDb")
+        ?? configuration["DATABASE_URL"]
+        ?? throw new InvalidOperationException("Connection string 'TenderMsDb' or 'DATABASE_URL' was not found.");
+
+    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+        !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return raw;
+    }
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var builder = new NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Username = userInfo.Length > 0 ? Uri.UnescapeDataString(userInfo[0]) : string.Empty,
+        Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+        SslMode = SslMode.Prefer
+    };
+
+    return builder.ConnectionString;
+}
+
+static string[] ResolveAllowedOrigins(IConfiguration configuration)
+{
+    var commaSeparated = configuration["ALLOWED_ORIGINS"];
+    if (!string.IsNullOrWhiteSpace(commaSeparated))
+    {
+        var parsed = commaSeparated
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(origin => origin.TrimEnd('/'))
+            .Where(origin => !string.IsNullOrWhiteSpace(origin))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (parsed.Length > 0)
+        {
+            return parsed;
+        }
+    }
+
+    var configured = configuration.GetSection("AllowedOrigins").Get<string[]>();
+    if (configured is { Length: > 0 })
+    {
+        return configured
+            .Select(origin => origin.Trim().TrimEnd('/'))
+            .Where(origin => !string.IsNullOrWhiteSpace(origin))
+            .ToArray();
+    }
+
+    return new[] { "http://localhost:4200" };
+}
