@@ -75,12 +75,12 @@
                 <td class="py-3.5 px-4 text-right space-x-1">
                   <!-- Workflow Actions -->
                   @if (tender.status === TenderStatus.Draft) {
-                    <button type="button" (click)="publish(tender.id)" class="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium transition-colors">Publish</button>
+                    <button (click)="publish(tender.id)" class="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium transition-colors">Publish</button>
+                    <button (click)="openCriteriaModal(tender)" class="px-2.5 py-1 text-xs bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium transition-colors">Add criteria</button>
                     <button (click)="openEditModal(tender)" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-medium transition-colors">Edit</button>
                     <button (click)="deleteTender(tender.id)" class="px-2.5 py-1 text-xs bg-red-50 hover:bg-red-100 text-red-600 rounded font-medium transition-colors">Delete</button>
                   }
                   @if (tender.status === TenderStatus.Published) {
-                    <button type="button" (click)="openCriteriaModal(tender)" class="px-2.5 py-1 text-xs bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium transition-colors">Add criteria</button>
                     <button (click)="startEvaluation(tender.id)" class="px-2.5 py-1 text-xs bg-amber-600 hover:bg-amber-700 text-white rounded font-medium transition-colors">Evaluate</button>
                     <button (click)="openAssignmentModal(tender)" class="px-2.5 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded font-medium transition-colors">Assign evaluator</button>
                     <button (click)="closeTender(tender.id)" class="px-2.5 py-1 text-xs bg-red-600 hover:bg-red-700 text-white rounded font-medium transition-colors">Close</button>
@@ -244,15 +244,15 @@
   }
 
   @if (isCriteriaModalOpen()) {
-    <div class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm pointer-events-auto">
-      <div class="pointer-events-auto w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl" (click)="$event.stopPropagation()">
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+      <div class="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl">
         <div class="flex items-center justify-between border-b border-slate-100 bg-indigo-50 px-6 py-4"><div><h3 class="font-bold text-indigo-900">Add evaluation criterion</h3><p class="text-xs text-indigo-700">{{ selectedTenderForCriteria()?.title }}</p></div><button type="button" (click)="closeCriteriaModal()" class="text-slate-400">&times;</button></div>
         <form [formGroup]="criteriaForm" (ngSubmit)="createCriteria()" class="space-y-4 p-6">
           @if (tenderService.error()) { <p class="rounded-lg bg-red-50 p-3 text-xs text-red-700">{{ tenderService.error() }}</p> }
           <p class="text-xs text-slate-500">Remaining criteria weight: <strong>{{ remainingCriteriaWeight() }}%</strong></p>
-          <label class="block text-xs font-semibold text-slate-600">Criterion name<input formControlName="criteriaName" type="text" placeholder="Criterion name" class="mt-1 w-full bg-white rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" /></label>
-          <label class="block text-xs font-semibold text-slate-600">Description<textarea formControlName="description" rows="3" placeholder="Describe how this criterion is evaluated" class="mt-1 w-full bg-white rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"></textarea></label>
-          <div class="grid grid-cols-2 gap-3"><label class="text-xs font-semibold text-slate-600">Weight %<input formControlName="weightPercentage" type="number" min="0.01" max="100" step="0.01" placeholder="Weight %" class="mt-1 w-full bg-white rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" /></label><label class="text-xs font-semibold text-slate-600">Maximum score<input formControlName="maxScore" type="number" min="0.01" step="0.01" placeholder="Maximum score" class="mt-1 w-full bg-white rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" /></label></div>
+          <input formControlName="criteriaName" placeholder="Criterion name" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <textarea formControlName="description" rows="3" placeholder="Describe how this criterion is evaluated" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+          <div class="grid grid-cols-2 gap-3"><input formControlName="weightPercentage" type="number" min="0.01" max="100" step="0.01" placeholder="Weight %" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /><input formControlName="maxScore" type="number" min="0.01" step="0.01" placeholder="Maximum score" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div>
           <div class="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" (click)="closeCriteriaModal()" class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600">Cancel</button><button type="submit" [disabled]="criteriaForm.invalid" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Create criterion</button></div>
         </form>
       </div>

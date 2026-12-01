@@ -1,4 +1,5 @@
 export const environment = {
   production: true,
-  apiUrl: 'http://localhost:5293/api/v1'
+  // Replace with your deployed Render web service URL if different
+  apiUrl: 'https://tms-api.onrender.com/api/v1'
 };

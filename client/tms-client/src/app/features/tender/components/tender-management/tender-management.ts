@@ -190,16 +190,15 @@ export class TenderManagementComponent implements OnInit {
 
     this.tenderService.createEvaluationCriteria({
       tenderId: tender.id,
-      criteriaName: criteriaName || '',
-      description: description || '',
+      criteriaName,
+      description,
       weightPercentage,
       maxScore
     }).subscribe({
       next: () => {
         this.tenderService.getTenderCriteria(tender.id).subscribe(criteria => this.criteria.set(criteria));
         this.closeCriteriaModal();
-      },
-      error: () => undefined
+      }
     });
   }
 
