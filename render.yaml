@@ -33,4 +33,4 @@ services:
       - key: JwtSettings__RefreshTokenExpiryInDays
         value: "7"
       - key: ALLOWED_ORIGINS
-        value: https://your-vercel-app.vercel.app
+        value: https://tendering-management-system-eight.vercel.app/,http://localhost:4200
