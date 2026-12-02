@@ -1,16 +1,25 @@
 <div class="space-y-6">
-  <!-- Top Bar & Controls -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
+  <!-- Top Bar & Search -->
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
     <div>
       <h2 class="text-xl font-bold text-slate-800">Available Tenders</h2>
-      <p class="text-xs text-slate-500 font-medium mt-0.5">Browse active public procurement opportunities</p>
+      <p class="text-xs text-slate-500 font-medium mt-0.5">Browse published procurement opportunities and download specifications</p>
     </div>
 
-    <!-- Actions & Pagination Metadata -->
-    <div class="flex items-center gap-3">
-      <button 
-        mat-icon-button 
-        (click)="loadPublishedTenders()" 
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="relative w-full sm:w-64">
+        <mat-icon class="!w-4 !h-4 !text-base text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</mat-icon>
+        <input
+          type="search"
+          [value]="searchTerm()"
+          (input)="onSearch($event)"
+          placeholder="Search title or ref..."
+          class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+      </div>
+
+      <button
+        mat-icon-button
+        (click)="loadPublishedTenders()"
         [disabled]="tenderService.loading()"
         matTooltip="Refresh list"
         class="!text-slate-600 hover:!bg-slate-100">
@@ -18,13 +27,13 @@
       </button>
 
       <span class="text-xs font-semibold px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full border border-blue-100">
-        Total Published: {{ tenderService.totalCount() }}
+        Published: {{ tenderService.totalCount() }}
       </span>
     </div>
   </div>
 
   <!-- Loading State -->
-  @if (tenderService.loading()) {
+  @if (tenderService.loading() && !tenderService.tenders().length) {
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       @for (i of [1, 2, 3, 4, 5, 6]; track i) {
         <div class="bg-white rounded-2xl border border-slate-200/80 p-6 animate-pulse space-y-4">
@@ -46,24 +55,24 @@
   }
 
   <!-- Empty State -->
-  @if (!tenderService.loading() && tenderService.tenders().length === 0) {
+  @if (!tenderService.loading() && filteredTenders().length === 0) {
     <div class="bg-white rounded-2xl border border-slate-200/80 p-12 text-center max-w-md mx-auto my-8">
       <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4">
         <mat-icon class="!w-8 !h-8 !text-3xl">folder_off</mat-icon>
       </div>
-      <h3 class="text-base font-bold text-slate-800">No Published Tenders</h3>
-      <p class="text-xs text-slate-500 mt-1">There are currently no active tenders open for bidding.</p>
+      <h3 class="text-base font-bold text-slate-800">No Matching Tenders</h3>
+      <p class="text-xs text-slate-500 mt-1">
+        {{ searchTerm() ? 'Try adjusting your search filter.' : 'There are currently no active tenders open for bidding.' }}
+      </p>
     </div>
   }
 
   <!-- Tender Cards Grid -->
-  @if (!tenderService.loading() && tenderService.tenders().length > 0) {
+  @if (filteredTenders().length > 0) {
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      @for (tender of tenderService.tenders(); track tender.id) {
+      @for (tender of filteredTenders(); track tender.id) {
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between overflow-hidden">
-          
           <div class="p-6 space-y-4">
-            <!-- Header Badge & Ref Number -->
             <div class="flex items-center justify-between">
               <span class="text-xs font-mono font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
                 {{ tender.referenceNumber }}
@@ -73,17 +82,15 @@
               </span>
             </div>
 
-            <!-- Title & Description -->
             <div>
-              <h3 class="text-base font-bold text-slate-800 line-clamp-1 hover:line-clamp-none" [title]="tender.title">
+              <h3 class="text-base font-bold text-slate-800 line-clamp-1" [title]="tender.title">
                 {{ tender.title }}
               </h3>
               <p class="text-xs text-slate-500 mt-1 line-clamp-3 leading-relaxed">
-                {{ tender.description }}
+                {{ tender.description || 'Review attached tender documents for technical specifications.' }}
               </p>
             </div>
 
-            <!-- Key Specs (Budget & Deadline) -->
             <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
               <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                 <span class="block text-[10px] font-semibold uppercase text-slate-400">Budget</span>
@@ -95,7 +102,6 @@
               </div>
             </div>
 
-            <!-- Attached Documents List -->
             <div class="pt-2">
               <span class="text-xs font-bold text-slate-600 block mb-2">
                 Attached Documents ({{ tender.documents.length }})
@@ -122,41 +128,116 @@
             </div>
           </div>
 
-          <!-- Card Footer Actions -->
-          <div class="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between">
-            <span class="text-[11px] font-medium text-slate-400">
-              Published {{ tender.publicationDate | date:'shortDate' }}
-            </span>
-            <button 
-              mat-flat-button 
-              [routerLink]="['/dashboard/bidder/bids/new']" 
-              [queryParams]="{ tenderId: tender.id }"
-              class="!bg-[#1b4380] !text-white !rounded-xl !px-4 !py-1.5 !text-xs font-semibold hover:!bg-blue-900">
-              Submit Bid
+          <div class="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              (click)="openDetails(tender)"
+              class="text-xs font-semibold text-slate-600 hover:text-[#1b4380]">
+              View Details
             </button>
-          </div>
 
+            @if (hasSubmittedBid(tender.id)) {
+              <a
+                routerLink="/dashboard/bidder/my-bids"
+                class="px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                Bid Submitted
+              </a>
+            } @else {
+              <a
+                [routerLink]="['/dashboard/bidder/bids/new']"
+                [queryParams]="{ tenderId: tender.id }"
+                class="bg-[#1b4380] hover:bg-blue-900 text-white rounded-xl px-4 py-2 text-xs font-semibold transition-colors">
+                Submit Bid
+              </a>
+            }
+          </div>
         </div>
       }
     </div>
 
     <!-- Pagination controls -->
     <div class="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm mt-6">
-      <button 
-        mat-button 
-        [disabled]="pageNumber() === 1" 
+      <button
+        mat-button
+        [disabled]="pageNumber() === 1"
         (click)="changePage(pageNumber() - 1)"
         class="!rounded-xl">
         Previous
       </button>
       <span class="text-xs font-semibold text-slate-600">Page {{ pageNumber() }}</span>
-      <button 
-        mat-button 
-        [disabled]="(pageNumber() * pageSize()) >= tenderService.totalCount()" 
+      <button
+        mat-button
+        [disabled]="(pageNumber() * pageSize()) >= tenderService.totalCount()"
         (click)="changePage(pageNumber() + 1)"
         class="!rounded-xl">
         Next
       </button>
+    </div>
+  }
+
+  <!-- Tender Detail Modal -->
+  @if (detailTender(); as selected) {
+    <div class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4" (click)="closeDetails()">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5" (click)="$event.stopPropagation()">
+        <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <span class="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded">
+              {{ selected.referenceNumber }}
+            </span>
+            <h3 class="text-xl font-bold text-[#1b4380] mt-2">{{ selected.title }}</h3>
+          </div>
+          <button type="button" (click)="closeDetails()" class="text-slate-400 hover:text-slate-600">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span class="block text-slate-400 uppercase font-semibold">Estimated Budget</span>
+            <span class="text-sm font-bold text-slate-800">{{ selected.estimatedBudget | currency:'USD':'symbol':'1.0-0' }}</span>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span class="block text-slate-400 uppercase font-semibold">Submission Deadline</span>
+            <span class="text-sm font-bold text-slate-800">{{ selected.submissionDeadline | date:'medium' }}</span>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Description &amp; Scope</h4>
+          <p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">{{ selected.description }}</p>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Tender Documents ({{ selected.documents.length }})</h4>
+          <div class="space-y-2">
+            @for (doc of selected.documents; track doc.id) {
+              <button
+                type="button"
+                (click)="downloadDocument($event, doc.filePath, doc.fileName)"
+                class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 text-xs font-medium text-blue-700">
+                <span class="truncate">{{ doc.fileName }}</span>
+                <mat-icon class="!w-4 !h-4 !text-base">download</mat-icon>
+              </button>
+            } @empty {
+              <p class="text-xs text-slate-400">No documents attached.</p>
+            }
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" (click)="closeDetails()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">
+            Close
+          </button>
+          @if (!hasSubmittedBid(selected.id)) {
+            <a
+              [routerLink]="['/dashboard/bidder/bids/new']"
+              [queryParams]="{ tenderId: selected.id }"
+              class="px-5 py-2 rounded-xl bg-[#1b4380] text-white text-xs font-semibold">
+              Proceed to Bid
+            </a>
+          }
+        </div>
+      </div>
     </div>
   }
 </div>

@@ -57,6 +57,16 @@ export const routes: Routes = [
     // Child routes for bidder dashboard are defined within the BidderDashboardComponent using RouterOutlet
     children: [
       {
+        path: '',
+        redirectTo: 'overview',
+        pathMatch: 'full'
+      },
+      {
+        path: 'overview',
+        title: 'Bidder Overview',
+        loadComponent: () => import('./features/bidder/overview/bidder-overview.component').then(m => m.BidderOverviewComponent)
+      },
+      {
         path: 'tenders',
         title: 'Available Tenders',
         loadComponent: () => import('./features/bidder/Tenders/tenders.component').then(m => m.TendersComponent)
@@ -71,6 +81,21 @@ export const routes: Routes = [
         title: 'My Bids',
         loadComponent: () => import('./features/bidder/bids/my-bids.component').then(m => m.MyBidsComponent)
       },
+      {
+        path: 'results',
+        title: 'Tender Results',
+        loadComponent: () => import('./features/bidder/results/bidder-results.component').then(m => m.BidderResultsComponent)
+      },
+      {
+        path: 'profile',
+        title: 'Company Profile',
+        loadComponent: () => import('./features/bidder/profile/bidder-profile.component').then(m => m.BidderProfileComponent)
+      },
+      {
+        path: 'support',
+        title: 'Vendor Support',
+        loadComponent: () => import('./features/bidder/support/bidder-support.component').then(m => m.BidderSupportComponent)
+      }
     ]
     
   },

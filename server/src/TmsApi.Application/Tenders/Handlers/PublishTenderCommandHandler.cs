@@ -9,8 +9,13 @@ using TmsApi.Application.Tenders.QueriesAndCommands;
 public class PublishTenderCommandHandler : IRequestHandler<PublishTenderCommand, Result<bool>>
 {
     private readonly ITmsDbContext _context;
+    private readonly INotificationService _notificationService;
 
-    public PublishTenderCommandHandler(ITmsDbContext context) => _context = context;
+    public PublishTenderCommandHandler(ITmsDbContext context, INotificationService notificationService)
+    {
+        _context = context;
+        _notificationService = notificationService;
+    }
 
     public async Task<Result<bool>> Handle(PublishTenderCommand request, CancellationToken cancellationToken)
     {
@@ -24,6 +29,14 @@ public class PublishTenderCommandHandler : IRequestHandler<PublishTenderCommand,
         {
             tender.Publish();
             await _context.SaveChangesAsync(cancellationToken);
+
+            await _notificationService.SendNotificationToRoleAsync(
+                "Bidder",
+                "New Tender Published",
+                $"Tender '{tender.Title}' ({tender.ReferenceNumber}) is now open for bidding.",
+                "TenderPublished",
+                cancellationToken);
+
             return Result<bool>.Success(true);
         }
         catch (InvalidOperationException ex)

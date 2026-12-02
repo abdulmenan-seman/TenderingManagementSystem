@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../../../core/services/auth';
+import { NotificationBellComponent } from '../../../core/components/notification-bell/notification-bell';
 
 interface NavItem {
   label: string;
@@ -25,7 +26,8 @@ interface NavItem {
     MatIconModule, 
     MatButtonModule, 
     MatMenuModule, 
-    MatTooltipModule
+    MatTooltipModule,
+    NotificationBellComponent
   ],
   templateUrl: './procurement-dashboard.html',
   styleUrl: './procurement-dashboard.scss'

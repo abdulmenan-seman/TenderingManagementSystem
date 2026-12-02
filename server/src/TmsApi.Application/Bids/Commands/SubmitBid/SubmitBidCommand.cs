@@ -12,17 +12,18 @@ public record SubmitBidCommand(int SupplierId, SubmitBidRequestDto BidDto) : IRe
 public class SubmitBidCommandHandler : IRequestHandler<SubmitBidCommand, Result<int>>
 {
     private readonly ITmsDbContext _context;
+    private readonly INotificationService _notificationService;
 
-    public SubmitBidCommandHandler(ITmsDbContext context)
+    public SubmitBidCommandHandler(ITmsDbContext context, INotificationService notificationService)
     {
         _context = context;
+        _notificationService = notificationService;
     }
 
     public async Task<Result<int>> Handle(SubmitBidCommand request, CancellationToken cancellationToken)
     {
         var dto = request.BidDto;
 
-        // Verify Tender exists
         var tender = await _context.Tenders.FirstOrDefaultAsync(t => t.Id == dto.TenderId && !t.IsDeleted, cancellationToken);
         if (tender is null)
         {
@@ -37,7 +38,12 @@ public class SubmitBidCommandHandler : IRequestHandler<SubmitBidCommand, Result<
             return Result<int>.Failure("The submission deadline for this tender has passed.");
         }
 
-
+        var duplicateExists = await _context.Bids
+            .AnyAsync(b => b.TenderId == dto.TenderId && b.SupplierId == request.SupplierId && !b.IsDeleted, cancellationToken);
+        if (duplicateExists)
+        {
+            return Result<int>.Failure("You have already submitted an active bid for this tender.");
+        }
 
         try
         {
@@ -49,6 +55,20 @@ public class SubmitBidCommandHandler : IRequestHandler<SubmitBidCommand, Result<
 
             _context.Bids.Add(bid);
             await _context.SaveChangesAsync(cancellationToken);
+
+            await _notificationService.SendNotificationAsync(
+                tender.CreatedByOfficerId,
+                "New Bid Submitted",
+                $"A new bid was submitted for '{tender.Title}' ({tender.ReferenceNumber}).",
+                "BidSubmitted",
+                cancellationToken);
+
+            await _notificationService.SendNotificationAsync(
+                request.SupplierId,
+                "Bid Submitted",
+                $"Your bid for '{tender.Title}' ({tender.ReferenceNumber}) has been received.",
+                "BidSubmitted",
+                cancellationToken);
 
             return Result<int>.Success(bid.Id);
         }

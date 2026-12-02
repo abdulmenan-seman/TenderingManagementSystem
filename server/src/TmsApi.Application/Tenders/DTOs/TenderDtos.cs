@@ -48,6 +48,7 @@ public record TenderSummaryDto(
     int Id,
     string ReferenceNumber,
     string Title,
+    string Description,
     decimal EstimatedBudget,
     DateTime SubmissionDeadline,
     string Status,
