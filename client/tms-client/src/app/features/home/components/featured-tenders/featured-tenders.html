@@ -1,68 +1,113 @@
-<section id="active-tenders" class="py-16 px-4 sm:px-8 lg:px-16 bg-white border-y border-teal-100/80">
-  <div class="max-w-7xl mx-auto space-y-10">
-    
-    <!-- Section Header -->
+<section id="active-tenders" class="scroll-mt-20 py-16 sm:py-20 px-4 sm:px-6 lg:px-8 bg-white border-y border-teal-100">
+  <div class="max-w-7xl mx-auto space-y-8">
+
+    <!-- Section Header & Search -->
     <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
       <div>
-        <div class="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest text-brand-green uppercase mb-2">
-          <mat-icon class="!w-4 !h-4 !text-base">auto_awesome</mat-icon>
-          <span>Curated Opportunities</span>
-        </div>
-        <h2 class="text-3xl sm:text-4xl font-extrabold text-brand-navy tracking-tight">
-          Featured Active Tenders
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest text-brand-green uppercase mb-2">
+          <mat-icon class="!w-4 !h-4 !text-base">assignment</mat-icon>
+          <span>Open Opportunities</span>
+        </span>
+        <h2 class="text-3xl sm:text-4xl font-extrabold text-[#1b4380] tracking-tight">
+          Active Public Tenders
         </h2>
-        <p class="text-brand-muted mt-2 text-base max-w-xl">
-          Browse verified procurement requests open for technical and financial bid submissions.
+        <p class="text-brand-muted mt-2 text-sm sm:text-base max-w-xl">
+          Published procurement notices currently open for vendor proposals.
         </p>
       </div>
 
-      <a mat-stroked-button routerLink="/tenders" class="!border-teal-200 !text-brand-navy hover:!bg-brand-bg !rounded-xl !px-5 !py-2.5 font-semibold w-fit">
-        <span>View All Tenders</span>
-        <mat-icon class="ml-1 !text-brand-blue">arrow_forward</mat-icon>
-      </a>
+      <div class="w-full md:w-80 relative">
+        <mat-icon class="!w-5 !h-5 !text-xl text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">search</mat-icon>
+        <input
+          type="search"
+          [value]="searchQuery()"
+          (input)="onSearch($event)"
+          placeholder="Search by title or reference..."
+          class="w-full pl-11 pr-4 py-2.5 rounded-xl border border-teal-200 bg-slate-50 text-sm text-[#1b4380] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-green/40 focus:border-brand-green" />
+      </div>
     </div>
 
-    <!-- Cards Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      @for (tender of tenders; track tender.id) {
-        <div class="bg-brand-bg/40 border border-teal-100/90 rounded-2xl p-6 flex flex-col justify-between hover:shadow-xl hover:shadow-teal-900/5 hover:border-brand-green/40 transition-all duration-300 group">
-          
-          <div>
-            <!-- Top Metadata Badges -->
-            <div class="flex justify-between items-center gap-2 mb-4">
-              <span class="text-xs font-mono font-bold text-brand-blue bg-sky-100/80 px-2.5 py-1 rounded-md border border-sky-200/60">
-                {{ tender.code }}
-              </span>
-
-              <span [class]="tender.status === 'Closing Soon' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-emerald-100 text-brand-green border-emerald-200'" class="text-xs font-semibold px-2.5 py-1 rounded-full border">
-                {{ tender.status }}
-              </span>
-            </div>
-
-            <!-- Title & Category -->
-            <h3 class="text-lg font-bold text-brand-navy group-hover:text-brand-green transition-colors leading-snug">
-              {{ tender.title }}
-            </h3>
-            <p class="text-xs text-brand-muted font-medium mt-1">
-              Category: <span class="text-slate-700 font-semibold">{{ tender.category }}</span>
-            </p>
+    <!-- Loading Skeleton -->
+    @if (isLoading()) {
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        @for (item of [1, 2, 3]; track item) {
+          <div class="rounded-2xl border border-teal-100 bg-brand-bg/30 p-6 animate-pulse space-y-4">
+            <div class="h-4 bg-teal-100 rounded w-1/3"></div>
+            <div class="h-6 bg-slate-200 rounded w-3/4"></div>
+            <div class="h-12 bg-slate-100 rounded w-full"></div>
           </div>
-
-          <!-- Bottom Summary & Action -->
-          <div class="mt-8 pt-4 border-t border-teal-100/80 flex items-center justify-between">
-            <div>
-              <p class="text-[11px] text-brand-muted uppercase font-semibold tracking-wider">Estimated Budget</p>
-              <p class="text-lg font-extrabold text-brand-navy">{{ tender.budget }}</p>
-            </div>
-
-            <a mat-flat-button [routerLink]="['/tenders', tender.id]" class="!bg-brand-green hover:!bg-emerald-700 !text-white !rounded-xl !px-4 !py-1.5 shadow-sm">
-              <span>Apply Bid</span>
+        }
+      </div>
+    } @else if (filteredTenders().length === 0) {
+      <!-- Clean Empty State -->
+      <div class="rounded-2xl border border-teal-100 bg-brand-bg/40 p-10 text-center max-w-xl mx-auto space-y-3">
+        <div class="w-12 h-12 rounded-2xl bg-white border border-teal-100 text-brand-blue flex items-center justify-center mx-auto">
+          <mat-icon>folder_open</mat-icon>
+        </div>
+        <h3 class="text-base font-bold text-[#1b4380]">
+          {{ searchQuery() ? 'No matching tenders found' : 'No published tenders available right now' }}
+        </h3>
+        <p class="text-xs sm:text-sm text-brand-muted">
+          {{ searchQuery() ? 'Try clearing your search filter.' : 'Register your company account to receive portal access and submit bids as soon as new tenders are published.' }}
+        </p>
+        @if (!searchQuery()) {
+          <div class="pt-2">
+            <a
+              routerLink="/auth/register"
+              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-semibold transition-colors">
+              <span>Register Company</span>
+              <mat-icon class="!w-4 !h-4 !text-base">arrow_forward</mat-icon>
             </a>
           </div>
+        }
+      </div>
+    } @else {
+      <!-- Tender Cards Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        @for (tender of filteredTenders(); track tender.id) {
+          <article class="bg-brand-bg/40 border border-teal-100 rounded-2xl p-6 flex flex-col justify-between hover:shadow-lg hover:border-brand-green/50 transition-all">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-mono font-bold text-brand-blue bg-sky-100/80 px-2.5 py-1 rounded-md border border-sky-200/70">
+                  {{ tender.referenceNumber }}
+                </span>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-brand-green border border-emerald-200">
+                  {{ tender.status }}
+                </span>
+              </div>
 
-        </div>
-      }
-    </div>
+              <h3 class="text-lg font-bold text-[#1b4380] leading-snug line-clamp-2">
+                {{ tender.title }}
+              </h3>
 
+              <div class="grid grid-cols-2 gap-3 pt-2 text-xs">
+                <div class="bg-white/90 rounded-xl p-2.5 border border-teal-100">
+                  <span class="block text-[10px] font-semibold uppercase text-brand-muted">Deadline</span>
+                  <span class="font-bold text-[#1b4380]">{{ tender.submissionDeadline | date:'mediumDate' }}</span>
+                </div>
+                <div class="bg-white/90 rounded-xl p-2.5 border border-teal-100">
+                  <span class="block text-[10px] font-semibold uppercase text-brand-muted">Documents</span>
+                  <span class="font-bold text-[#1b4380]">{{ tender.documents.length }} Attached</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-6 pt-4 border-t border-teal-100 flex items-center justify-between gap-3">
+              <div>
+                <p class="text-[10px] text-brand-muted uppercase font-semibold tracking-wider">Estimated Budget</p>
+                <p class="text-lg font-extrabold text-[#1b4380]">{{ tender.estimatedBudget | currency:'USD':'symbol':'1.0-0' }}</p>
+              </div>
+
+              <a
+                [routerLink]="authService.isAuthenticated() ? ['/dashboard/bidder/bids/new'] : ['/auth/login']"
+                [queryParams]="authService.isAuthenticated() ? { tenderId: tender.id } : null"
+                class="px-4 py-2 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors">
+                {{ authService.isAuthenticated() ? 'Submit Bid' : 'Sign In to Bid' }}
+              </a>
+            </div>
+          </article>
+        }
+      </div>
+    }
   </div>
 </section>

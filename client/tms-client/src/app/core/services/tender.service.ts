@@ -55,6 +55,17 @@ export class TenderService {
   // ─── READ ──────────────────────────────────────────────────────────────────
 
   /**
+   * Fetch published tenders for the public landing page without mutating authenticated list state.
+   */
+  getPublicTenders(pageNumber: number = 1, pageSize: number = 6): Observable<PaginatedResult<Tender>> {
+    const params = new HttpParams()
+      .set('pageNumber', pageNumber.toString())
+      .set('pageSize', pageSize.toString());
+
+    return this.http.get<PaginatedResult<Tender>>(`${this.apiUrl}/public`, { params });
+  }
+
+  /**
    * Fetch paginated tenders with optional status filter.
    * Maps the server's PaginatedTendersDto shape (items, totalCount, ...).
    */

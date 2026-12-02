@@ -1,28 +1,24 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatChipsModule } from '@angular/material/chips';
 
 @Component({
   selector: 'app-hero',
   standalone: true,
-  imports: [
-    CommonModule,
-    RouterModule,
-    MatButtonModule,
-    MatIconModule,
-    MatChipsModule
-  ],
+  imports: [CommonModule, RouterModule, MatIconModule],
   templateUrl: './hero.html',
   styleUrl: './hero.scss'
 })
 export class HeroComponent {
-  stats = [
-    { value: '$1.2B+', label: 'Tenders Processed' },
-    { value: '4,500+', label: 'Verified Suppliers' },
-    { value: '99.8%', label: 'Compliance Rate' },
-    { value: '24/7', label: 'Automated Evaluation' }
+  readonly highlights = [
+    { value: '100%', label: 'Digital Workflow' },
+    { value: '4 Roles', label: 'Role-Based Access' },
+    { value: 'Encrypted', label: 'Document Vault' },
+    { value: 'Audit-Ready', label: 'Transparent Scoring' }
   ];
+
+  scrollToTenders(): void {
+    document.getElementById('active-tenders')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }

@@ -1,43 +1,47 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MatInputModule } from '@angular/material/input';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../../../core/services/auth';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    RouterModule,
-    MatInputModule,
-    MatFormFieldModule,
-    MatButtonModule,
-    MatIconModule,
-    MatProgressSpinnerModule
-  ],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, MatIconModule],
   templateUrl: './login.html',
   styleUrl: './login.scss'
 })
-export class LoginComponent {
-  private fb = inject(FormBuilder);
-  private authService = inject(AuthService);
+export class LoginComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly authService = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
 
-  hidePassword = true;
-  isLoading = false;
-  errorMessage = '';
+  readonly hidePassword = signal(true);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
+  readonly infoMessage = signal('');
 
-  loginForm = this.fb.group({
+  readonly loginForm = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(6)]]
   });
+
+  ngOnInit(): void {
+    if (this.route.snapshot.queryParamMap.get('registered') === '1') {
+      this.infoMessage.set('Company registered successfully. Please sign in with your credentials.');
+    }
+  }
+
+  togglePasswordVisibility(): void {
+    this.hidePassword.update((hidden) => !hidden);
+  }
+
+  hasError(controlName: 'email' | 'password', errorCode: string): boolean {
+    const control = this.loginForm.get(controlName);
+    return !!(control && control.hasError(errorCode) && control.touched);
+  }
 
   onSubmit(): void {
     if (this.loginForm.invalid) {
@@ -45,19 +49,26 @@ export class LoginComponent {
       return;
     }
 
-    this.isLoading = true;
-    this.errorMessage = '';
-    const { email, password } = this.loginForm.value;
+    this.isLoading.set(true);
+    this.errorMessage.set('');
+    this.infoMessage.set('');
 
-    this.authService.login({ email: email!, password: password! }).subscribe({
+    const { email, password } = this.loginForm.getRawValue();
+
+    this.authService.login({ email: email.trim(), password }).subscribe({
       next: () => {
+        this.isLoading.set(false);
         this.authService.navigateToDashboard();
       },
       error: (err: HttpErrorResponse) => {
-        this.isLoading = false;
-        this.errorMessage = err.status === 401 
-          ? 'Invalid email address or password credentials.' 
-          : 'Unable to connect to the authentication server. Please try again.';
+        this.isLoading.set(false);
+        if (err.status === 401) {
+          this.errorMessage.set('Invalid email address or password.');
+        } else if (err.status === 429) {
+          this.errorMessage.set('Too many sign-in attempts. Please wait a few seconds and try again.');
+        } else {
+          this.errorMessage.set('Unable to connect to the authentication server. Please try again.');
+        }
       }
     });
   }
