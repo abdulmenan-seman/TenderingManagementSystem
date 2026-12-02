@@ -27,4 +27,19 @@ public class BidderProfile
         TaxId = taxId;
         Address = address;
     }
+
+    public void Update(string companyName, string contactPerson, string businessLicenseNo, string taxId, string address)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(companyName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contactPerson);
+        ArgumentException.ThrowIfNullOrWhiteSpace(businessLicenseNo);
+        ArgumentException.ThrowIfNullOrWhiteSpace(taxId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(address);
+
+        CompanyName = companyName;
+        ContactPerson = contactPerson;
+        BusinessLicenseNo = businessLicenseNo;
+        TaxId = taxId;
+        Address = address;
+    }
 }

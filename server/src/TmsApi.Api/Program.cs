@@ -9,7 +9,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using Scalar.AspNetCore;
+using TmsApi.Api.Hubs;
 using TmsApi.Api.Middleware;
+using TmsApi.Api.Services;
 using TmsApi.Application.Common.Interfaces;
 using TmsApi.Infrastructure;
 using TmsApi.Infrastructure.Authorization;
@@ -26,8 +28,9 @@ if (!string.IsNullOrWhiteSpace(renderPort))
     builder.WebHost.UseUrls($"http://0.0.0.0:{renderPort}");
 }
 
-// 1. Controller & Native OpenAPI Setup
+// 1. Controller, SignalR & Native OpenAPI Setup
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi();
 
@@ -81,6 +84,19 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtSettings["Audience"],
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
         ClockSkew = TimeSpan.Zero
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/notifications"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
     };
 });
 
@@ -139,6 +155,7 @@ builder.Services.AddCors(options =>
 // 9. Core Infrastructure & Application Registration (Includes Identity Core)
 builder.Services.AddInfrastructureServices();
 
+builder.Services.AddSingleton<IRealtimeNotificationDispatcher, SignalRNotificationDispatcher>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IBidService, BidService>();
 //builder.Services.AddScoped<ITenderService, TenderService>();
@@ -201,6 +218,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = Dat
     .AllowAnonymous();
 
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 
 // 12. Automatic EF Core Migration & Database Seeding (Roles & System Administrator)
 using (var scope = app.Services.CreateScope())

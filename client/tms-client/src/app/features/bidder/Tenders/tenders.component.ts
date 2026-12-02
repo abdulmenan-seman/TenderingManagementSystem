@@ -1,12 +1,12 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TenderService } from '../../../core/services/tender.service';
-import { TenderStatus } from '../../../core/models/tender.model';
-import { environment } from '../../../../environments/environment';
+import { BidService } from '../../../core/services/bid.service';
+import { Tender, TenderStatus } from '../../../core/models/tender.model';
 
 @Component({
   selector: 'app-tenders',
@@ -16,28 +16,50 @@ import { environment } from '../../../../environments/environment';
     RouterLink,
     MatIconModule,
     MatButtonModule,
-    MatTooltipModule
+    MatTooltipModule,
+    CurrencyPipe,
+    DatePipe
   ],
   templateUrl: './tenders.component.html'
 })
 export class TendersComponent implements OnInit {
-  public tenderService = inject(TenderService);
+  readonly tenderService = inject(TenderService);
+  private readonly bidService = inject(BidService);
 
-  pageNumber = signal<number>(1);
-  pageSize = signal<number>(9);
+  readonly pageNumber = signal(1);
+  readonly pageSize = signal(9);
+  readonly searchTerm = signal('');
+  readonly detailTender = signal<Tender | null>(null);
+
+  private readonly bidTenderIds = computed(
+    () => new Set(this.bidService.bids().map((bid) => bid.tenderId))
+  );
+
+  readonly filteredTenders = computed(() => {
+    const term = this.searchTerm().trim().toLowerCase();
+    const list = this.tenderService.tenders();
+    if (!term) return list;
+    return list.filter(
+      (t) =>
+        t.title.toLowerCase().includes(term) ||
+        t.referenceNumber.toLowerCase().includes(term) ||
+        (t.description ?? '').toLowerCase().includes(term)
+    );
+  });
 
   ngOnInit(): void {
     this.loadPublishedTenders();
+    this.bidService.loadMine().subscribe();
   }
 
   loadPublishedTenders(): void {
-    this.tenderService.getTenders(
-      this.pageNumber(),
-      this.pageSize(),
-      TenderStatus.Published
-    ).subscribe({
-      error: (err) => console.error('Failed to load published tenders', err)
-    });
+    this.tenderService
+      .getTenders(this.pageNumber(), this.pageSize(), TenderStatus.Published)
+      .subscribe();
+  }
+
+  onSearch(event: Event): void {
+    this.searchTerm.set((event.target as HTMLInputElement).value);
   }
 
   changePage(newPage: number): void {
@@ -45,13 +67,19 @@ export class TendersComponent implements OnInit {
     this.loadPublishedTenders();
   }
 
-  getDocumentUrl(filePath: string): string {
-    if (!filePath) return '#';
-    if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
-      return filePath;
-    }
-    const baseUrl = environment.apiUrl?.replace('/api/v1', '') || 'http://localhost:5293';
-    return `${baseUrl}/${filePath.replace(/^\/+/, '')}`;
+  hasSubmittedBid(tenderId: number): boolean {
+    return this.bidTenderIds().has(tenderId);
+  }
+
+  openDetails(tender: Tender): void {
+    this.detailTender.set(tender);
+    this.tenderService.getTenderById(tender.id).subscribe({
+      next: (full) => this.detailTender.set(full)
+    });
+  }
+
+  closeDetails(): void {
+    this.detailTender.set(null);
   }
 
   downloadDocument(event: Event, filePath: string, fileName: string): void {

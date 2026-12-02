@@ -20,13 +20,20 @@ public class TendersController : ControllerBase
     private readonly ICurrentUserService _currentUser;
     private readonly ITmsDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly INotificationService _notificationService;
 
-    public TendersController(ISender mediator, ICurrentUserService currentUser, ITmsDbContext context, UserManager<ApplicationUser> userManager)
+    public TendersController(
+        ISender mediator,
+        ICurrentUserService currentUser,
+        ITmsDbContext context,
+        UserManager<ApplicationUser> userManager,
+        INotificationService notificationService)
     {
         _mediator = mediator;
         _currentUser = currentUser;
         _context = context;
         _userManager = userManager;
+        _notificationService = notificationService;
     }
 
     // ─── CREATE ──────────────────────────────────────────────────────────────
@@ -86,7 +93,12 @@ public class TendersController : ControllerBase
         var result = await _mediator.Send(new GetTenderByIdQuery(id), ct);
 
         if (result.IsSuccess && User.IsInRole("Bidder") && result.Value?.Status != "Published")
-            return NotFound();
+        {
+            var hasBid = int.TryParse(_currentUser.UserId, out var bidderId)
+                && await _context.Bids.AnyAsync(b => b.TenderId == id && b.SupplierId == bidderId && !b.IsDeleted, ct);
+            if (!hasBid)
+                return NotFound();
+        }
 
         return result.IsSuccess ? Ok(result.Value) : NotFound(result);
     }
@@ -119,8 +131,8 @@ public class TendersController : ControllerBase
         if (evaluator is null || !await _userManager.IsInRoleAsync(evaluator, "Evaluator"))
             return BadRequest(new ProblemDetails { Detail = "The selected user is not an evaluator." });
 
-        var tenderExists = await _context.Tenders.AnyAsync(tender => tender.Id == id && !tender.IsDeleted, ct);
-        if (!tenderExists) return NotFound();
+        var tender = await _context.Tenders.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted, ct);
+        if (tender is null) return NotFound();
 
         var alreadyAssigned = await _context.TenderEvaluatorAssignments
             .AnyAsync(assignment => assignment.TenderId == id && assignment.EvaluatorId == evaluatorId, ct);
@@ -128,6 +140,13 @@ public class TendersController : ControllerBase
         {
             _context.TenderEvaluatorAssignments.Add(new TmsApi.Domain.Entities.TenderEvaluatorAssignment(id, evaluatorId));
             await _context.SaveChangesAsync(ct);
+
+            await _notificationService.SendNotificationAsync(
+                evaluatorId,
+                "Tender Assigned for Evaluation",
+                $"You have been assigned to evaluate '{tender.Title}' ({tender.ReferenceNumber}).",
+                "EvaluatorAssigned",
+                ct);
         }
         return Ok(new { message = "Evaluator assigned successfully." });
     }

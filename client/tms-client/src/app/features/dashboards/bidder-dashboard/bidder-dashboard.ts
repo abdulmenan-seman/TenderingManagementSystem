@@ -1,11 +1,12 @@
 import { Component, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink, Router, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../../../core/services/auth';
+import { NotificationBellComponent } from '../../../core/components/notification-bell/notification-bell';
 
 interface NavItem {
   label: string;
@@ -18,35 +19,46 @@ interface NavItem {
   selector: 'app-bidder-dashboard',
   standalone: true,
   imports: [
-    CommonModule, 
-    RouterLink, 
+    CommonModule,
+    RouterLink,
     RouterLinkActive,
     RouterOutlet,
-    MatIconModule, 
-    MatButtonModule, 
-    MatMenuModule, 
-    MatTooltipModule
+    MatIconModule,
+    MatButtonModule,
+    MatMenuModule,
+    MatTooltipModule,
+    NotificationBellComponent
   ],
   templateUrl: './bidder-dashboard.html',
   styleUrl: './bidder-dashboard.scss'
 })
 export class BidderDashboardComponent {
-  private authService = inject(AuthService);
+  private readonly authService = inject(AuthService);
+  readonly currentUser = this.authService.currentUser;
 
-  isSidebarCollapsed = signal<boolean>(false);
+  readonly isSidebarCollapsed = signal(false);
+  readonly isMobileOpen = signal(false);
 
-  // Relative navigation routes for child outlets
-  navItems: NavItem[] = [
-    { label: 'Overview', icon: 'home', route: '/dashboard/bidder', exact: true },
+  readonly navItems: NavItem[] = [
+    { label: 'Overview', icon: 'home', route: '/dashboard/bidder/overview', exact: true },
     { label: 'Tenders', icon: 'article', route: '/dashboard/bidder/tenders' },
     { label: 'My Bids', icon: 'view_list', route: '/dashboard/bidder/my-bids' },
     { label: 'New Bid', icon: 'add_circle', route: '/dashboard/bidder/bids/new' },
     { label: 'Results', icon: 'emoji_events', route: '/dashboard/bidder/results' },
+    { label: 'Company Profile', icon: 'business', route: '/dashboard/bidder/profile' },
     { label: 'Support', icon: 'headset_mic', route: '/dashboard/bidder/support' }
   ];
 
   toggleSidebar(): void {
-    this.isSidebarCollapsed.update(val => !val);
+    this.isSidebarCollapsed.update((val) => !val);
+  }
+
+  toggleMobileSidebar(): void {
+    this.isMobileOpen.update((val) => !val);
+  }
+
+  closeMobileSidebar(): void {
+    this.isMobileOpen.set(false);
   }
 
   logout(): void {

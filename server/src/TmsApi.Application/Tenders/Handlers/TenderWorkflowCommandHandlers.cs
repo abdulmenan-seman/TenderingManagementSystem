@@ -9,8 +9,13 @@ using TmsApi.Application.Tenders.QueriesAndCommands;
 public class StartTenderEvaluationCommandHandler : IRequestHandler<StartTenderEvaluationCommand, Result<bool>>
 {
     private readonly ITmsDbContext context;
+    private readonly INotificationService notificationService;
 
-    public StartTenderEvaluationCommandHandler(ITmsDbContext context) => this.context = context;
+    public StartTenderEvaluationCommandHandler(ITmsDbContext context, INotificationService notificationService)
+    {
+        this.context = context;
+        this.notificationService = notificationService;
+    }
 
     public async Task<Result<bool>> Handle(StartTenderEvaluationCommand request, CancellationToken cancellationToken)
     {
@@ -21,6 +26,21 @@ public class StartTenderEvaluationCommandHandler : IRequestHandler<StartTenderEv
         {
             tender.StartEvaluation();
             await context.SaveChangesAsync(cancellationToken);
+
+            var bidderIds = await context.Bids
+                .AsNoTracking()
+                .Where(b => b.TenderId == tender.Id && !b.IsDeleted)
+                .Select(b => b.SupplierId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            await notificationService.SendNotificationToUsersAsync(
+                bidderIds,
+                "Tender Under Evaluation",
+                $"Evaluation has started for tender '{tender.Title}' ({tender.ReferenceNumber}).",
+                "TenderUnderEvaluation",
+                cancellationToken);
+
             return Result<bool>.Success(true);
         }
         catch (InvalidOperationException ex)
@@ -33,8 +53,13 @@ public class StartTenderEvaluationCommandHandler : IRequestHandler<StartTenderEv
 public class CloseTenderCommandHandler : IRequestHandler<CloseTenderCommand, Result<bool>>
 {
     private readonly ITmsDbContext context;
+    private readonly INotificationService notificationService;
 
-    public CloseTenderCommandHandler(ITmsDbContext context) => this.context = context;
+    public CloseTenderCommandHandler(ITmsDbContext context, INotificationService notificationService)
+    {
+        this.context = context;
+        this.notificationService = notificationService;
+    }
 
     public async Task<Result<bool>> Handle(CloseTenderCommand request, CancellationToken cancellationToken)
     {
@@ -45,6 +70,21 @@ public class CloseTenderCommandHandler : IRequestHandler<CloseTenderCommand, Res
         {
             tender.CloseTender();
             await context.SaveChangesAsync(cancellationToken);
+
+            var bidderIds = await context.Bids
+                .AsNoTracking()
+                .Where(b => b.TenderId == tender.Id && !b.IsDeleted)
+                .Select(b => b.SupplierId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            await notificationService.SendNotificationToUsersAsync(
+                bidderIds,
+                "Tender Closed",
+                $"Tender '{tender.Title}' ({tender.ReferenceNumber}) has been closed.",
+                "TenderClosed",
+                cancellationToken);
+
             return Result<bool>.Success(true);
         }
         catch (InvalidOperationException ex)

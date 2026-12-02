@@ -39,6 +39,7 @@ public class GetTendersQueryHandler : IRequestHandler<GetTendersQuery, Result<Pa
             t.Id,
             t.ReferenceNumber,
             t.Title,
+            t.Description,
             t.EstimatedBudget,
             t.SubmissionDeadline,
             t.Status.ToString(),
