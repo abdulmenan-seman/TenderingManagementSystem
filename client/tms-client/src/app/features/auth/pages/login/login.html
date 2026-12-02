@@ -1,93 +1,104 @@
-<div class="min-h-screen bg-gradient-to-br from-emerald-50/60 via-teal-50/40 to-slate-100 flex items-center justify-center p-4 sm:p-6 lg:p-8 relative overflow-hidden">
-  
-  <!-- Subtle Soft Mint Ambient Glows -->
-  <div class="absolute -top-24 -left-24 w-96 h-96 bg-emerald-200/40 rounded-full blur-3xl pointer-events-none"></div>
-  <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-teal-200/40 rounded-full blur-3xl pointer-events-none"></div>
+<section class="min-h-[calc(100vh-5rem)] bg-gradient-to-br from-brand-bg via-teal-50/60 to-sky-50 flex items-center justify-center px-4 py-10 sm:py-14">
+  <div class="w-full max-w-md bg-white rounded-2xl border border-teal-100 shadow-xl shadow-teal-900/5 p-7 sm:p-9 space-y-6">
 
-  <!-- Main Card Container -->
-  <div class="max-w-md w-full bg-white/90 backdrop-blur-md rounded-3xl p-8 sm:p-10 border border-emerald-100/80 shadow-xl shadow-slate-200/60 relative z-10 transition-all">
-    
-    <!-- Header Section matching Landing Page Brand -->
-    <div class="text-center space-y-3 mb-8">
-      <div class="inline-flex w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white items-center justify-center shadow-lg shadow-emerald-500/20">
-        <mat-icon class="!w-7 !h-7 !text-2xl">lock</mat-icon>
+    <!-- Header -->
+    <div class="text-center space-y-2.5">
+      <div class="inline-flex w-12 h-12 rounded-xl bg-gradient-to-tr from-brand-green to-emerald-500 text-white items-center justify-center shadow-md shadow-emerald-600/20">
+        <mat-icon>lock</mat-icon>
       </div>
-      <div>
-        <h2 class="text-2xl sm:text-3xl font-black text-[#1b4380] tracking-tight">Welcome Back</h2>
-        <p class="text-xs sm:text-sm font-medium text-slate-500 mt-1">
-          Sign in to access your ProcureX portal
-        </p>
-      </div>
+      <h1 class="text-2xl font-extrabold text-[#1b4380] tracking-tight">Sign In to ProcureX</h1>
+      <p class="text-xs sm:text-sm text-brand-muted">
+        Access your procurement, bidding, or evaluation workspace
+      </p>
     </div>
 
-    <!-- Error Alert Box -->
-    @if (errorMessage) {
-      <div class="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start gap-3 animate-fadeIn">
-        <mat-icon class="!text-red-500 !w-5 !h-5 shrink-0">error_outline</mat-icon>
-        <span class="leading-relaxed">{{ errorMessage }}</span>
+    <!-- Success Notice (after registration) -->
+    @if (infoMessage()) {
+      <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2.5">
+        <mat-icon class="!w-5 !h-5 !text-xl text-brand-green shrink-0">check_circle</mat-icon>
+        <span>{{ infoMessage() }}</span>
       </div>
     }
 
-    <!-- Reactive Login Form -->
-    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="space-y-5">
-      
-      <!-- Email Field -->
-      <div class="space-y-1.5">
-        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Email Address</label>
-        <mat-form-field appearance="outline" class="w-full light-theme-field">
-          <input matInput type="email" formControlName="email" placeholder="name@company.com">
-          <mat-icon matSuffix class="!text-slate-400">mail_outline</mat-icon>
-          @if (loginForm.get('email')?.hasError('required') && loginForm.get('email')?.touched) {
-            <mat-error class="text-xs">Email address is required</mat-error>
-          }
-          @if (loginForm.get('email')?.hasError('email') && loginForm.get('email')?.touched) {
-            <mat-error class="text-xs">Enter a valid email address</mat-error>
-          }
-        </mat-form-field>
+    <!-- Error Alert -->
+    @if (errorMessage()) {
+      <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-2.5">
+        <mat-icon class="!w-5 !h-5 !text-xl text-red-500 shrink-0">error_outline</mat-icon>
+        <span>{{ errorMessage() }}</span>
       </div>
+    }
 
-      <!-- Password Field -->
-      <div class="space-y-1.5">
-        <div class="flex items-center justify-between">
-          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Password</label>
+    <!-- Login Form -->
+    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="space-y-4">
+      <div>
+        <label for="login-email" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+          Email Address
+        </label>
+        <div class="relative">
+          <mat-icon class="!w-5 !h-5 !text-xl text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">mail_outline</mat-icon>
+          <input
+            id="login-email"
+            type="email"
+            formControlName="email"
+            autocomplete="email"
+            placeholder="name@company.com"
+            class="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-[#1b4380] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-green/40 focus:border-brand-green transition-colors" />
         </div>
-        <mat-form-field appearance="outline" class="w-full light-theme-field">
-          <input matInput [type]="hidePassword ? 'password' : 'text'" formControlName="password" placeholder="••••••••">
-          <button mat-icon-button matSuffix (click)="hidePassword = !hidePassword" type="button" aria-label="Toggle password visibility">
-            <mat-icon class="!text-slate-400">{{ hidePassword ? 'visibility_off' : 'visibility' }}</mat-icon>
-          </button>
-          @if (loginForm.get('password')?.hasError('required') && loginForm.get('password')?.touched) {
-            <mat-error class="text-xs">Password is required</mat-error>
-          }
-        </mat-form-field>
+        @if (hasError('email', 'required')) {
+          <p class="mt-1 text-xs text-red-600">Email address is required.</p>
+        } @else if (hasError('email', 'email')) {
+          <p class="mt-1 text-xs text-red-600">Enter a valid email address.</p>
+        }
       </div>
 
-      <!-- Primary Action Button -->
-      <button 
-        mat-flat-button 
-        type="submit" 
-        [disabled]="loginForm.invalid || isLoading"
-        class="w-full !bg-emerald-600 hover:!bg-emerald-700 !text-white !py-6 !rounded-2xl font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all duration-200 active:scale-[0.99] disabled:!opacity-50 disabled:!bg-slate-300">
-        @if (isLoading) {
-          <div class="flex items-center justify-center gap-2">
-            <mat-spinner diameter="20" color="accent"></mat-spinner>
-            <span>Authenticating...</span>
-          </div>
+      <div>
+        <label for="login-password" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+          Password
+        </label>
+        <div class="relative">
+          <mat-icon class="!w-5 !h-5 !text-xl text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">lock_outline</mat-icon>
+          <input
+            id="login-password"
+            [type]="hidePassword() ? 'password' : 'text'"
+            formControlName="password"
+            autocomplete="current-password"
+            placeholder="Enter your password"
+            class="w-full pl-11 pr-11 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-[#1b4380] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-green/40 focus:border-brand-green transition-colors" />
+          <button
+            type="button"
+            (click)="togglePasswordVisibility()"
+            aria-label="Toggle password visibility"
+            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#1b4380] flex items-center">
+            <mat-icon class="!w-5 !h-5 !text-xl">{{ hidePassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+        </div>
+        @if (hasError('password', 'required')) {
+          <p class="mt-1 text-xs text-red-600">Password is required.</p>
+        } @else if (hasError('password', 'minlength')) {
+          <p class="mt-1 text-xs text-red-600">Password must be at least 6 characters.</p>
+        }
+      </div>
+
+      <button
+        type="submit"
+        [disabled]="isLoading()"
+        class="w-full py-3 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-sm font-semibold shadow-md shadow-emerald-600/20 disabled:opacity-60 transition-colors flex items-center justify-center gap-2 mt-2">
+        @if (isLoading()) {
+          <span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+          <span>Signing In...</span>
         } @else {
-          <span>Sign In to Dashboard</span>
+          <span>Sign In</span>
         }
       </button>
-
-      <!-- Footer Action Links -->
-      <div class="text-center pt-4 border-t border-slate-100">
-        <p class="text-xs text-slate-500 font-medium">
-          New Supplier or Vendor? 
-          <a routerLink="/auth/register" class="text-emerald-600 font-bold hover:text-emerald-700 transition-colors duration-200 hover:underline ml-1">
-            Register Company
-          </a>
-        </p>
-      </div>
-
     </form>
+
+    <!-- Footer Link -->
+    <div class="pt-4 border-t border-slate-100 text-center text-xs text-brand-muted">
+      <span>New vendor or company?</span>
+      <a routerLink="/auth/register" class="text-brand-green font-bold hover:underline ml-1">
+        Register Company
+      </a>
+    </div>
+
   </div>
-</div>
+</section>

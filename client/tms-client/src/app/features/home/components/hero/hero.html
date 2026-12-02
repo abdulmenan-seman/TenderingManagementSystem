@@ -1,87 +1,89 @@
-<section class="relative hero-section min-h-[88vh] flex items-center justify-center overflow-hidden py-16 lg:py-24 px-4 sm:px-8 lg:px-16 text-brand-navy">
-  
-  <!-- Subtle Ambient Glow Overlay -->
-  <div class="absolute inset-0 bg-gradient-to-b from-white/40 via-transparent to-white/60 pointer-events-none z-0"></div>
+<section id="home" class="scroll-mt-20 relative hero-section py-16 sm:py-20 lg:py-24 px-4 sm:px-6 lg:px-8 text-[#1b4380]">
+  <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
 
-  <div class="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center relative z-10">
-    
-    <!-- Left Column: Copy & Actions -->
-    <div class="lg:col-span-7 space-y-8">
-      
-      <!-- Headline -->
-      <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.15] text-brand-navy animate-hero-enter opacity-0 delay-100">
-        Streamline Tendering with <br />
-        <span class="bg-gradient-to-r from-brand-navy via-brand-blue to-brand-green bg-clip-text text-transparent">
-          Transparency & Precision
+    <!-- Left Column: Copy & Primary Actions -->
+    <div class="lg:col-span-7 space-y-6">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 border border-teal-200 text-xs font-bold text-brand-green uppercase tracking-wider shadow-xs">
+        <mat-icon class="!w-4 !h-4 !text-base">verified</mat-icon>
+        <span>Digital Procurement Portal</span>
+      </div>
+
+      <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.12] text-[#1b4380]">
+        Streamline Tendering with
+        <span class="block bg-gradient-to-r from-[#1b4380] via-brand-blue to-brand-green bg-clip-text text-transparent">
+          Transparency &amp; Precision
         </span>
       </h1>
 
-      <!-- Subtitle -->
-      <p class="text-lg text-brand-muted max-w-2xl leading-relaxed animate-hero-enter opacity-0 delay-200">
-        Publish tenders, evaluate bids, manage scoring, and finalize awards seamlessly in one compliant end-to-end digital portal.
+      <p class="text-base sm:text-lg text-brand-muted max-w-2xl leading-relaxed">
+        Publish procurement notices, collect compliant vendor bids, evaluate proposals against weighted criteria, and finalize awards in one structured portal.
       </p>
 
-      <!-- CTA Buttons -->
-      <div class="flex flex-wrap items-center gap-4 pt-2 animate-hero-enter opacity-0 delay-300">
-        <button mat-flat-button routerLink="/tenders" class="!bg-brand-green hover:!bg-emerald-700 !text-white !rounded-xl !px-7 !py-6 !text-base font-medium shadow-lg shadow-emerald-600/20 transition-all transform hover:-translate-y-0.5">
-          <mat-icon class="mr-2">search</mat-icon>
-          Explore Tenders
+      <div class="flex flex-wrap items-center gap-3 pt-2">
+        <button
+          type="button"
+          (click)="scrollToTenders()"
+          class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-sm font-semibold shadow-lg shadow-emerald-600/20 transition-all">
+          <mat-icon class="!w-5 !h-5 !text-xl">search</mat-icon>
+          <span>Explore Active Tenders</span>
         </button>
 
-        <button mat-stroked-button routerLink="/auth/register" class="!border-teal-200 !text-brand-navy hover:!bg-teal-50/80 !rounded-xl !px-7 !py-6 !text-base font-medium shadow-sm transition-all">
-          <mat-icon class="mr-2 !text-brand-blue">business</mat-icon>
-          Register Vendor
-        </button>
+        <a
+          routerLink="/auth/register"
+          class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-teal-50 text-[#1b4380] border border-teal-200 text-sm font-semibold shadow-xs transition-all">
+          <mat-icon class="!w-5 !h-5 !text-xl text-brand-blue">business</mat-icon>
+          <span>Register Company</span>
+        </a>
       </div>
 
-      <!-- Quick Trust Indicators -->
-      <div class="pt-8 border-t border-teal-200/60 grid grid-cols-2 sm:grid-cols-4 gap-6 animate-hero-enter opacity-0 delay-400">
-        @for (stat of stats; track stat.label) {
+      <div class="pt-6 border-t border-teal-200/70 grid grid-cols-2 sm:grid-cols-4 gap-5">
+        @for (item of highlights; track item.label) {
           <div>
-            <div class="text-2xl sm:text-3xl font-extrabold text-brand-navy tracking-tight">{{ stat.value }}</div>
-            <div class="text-xs text-brand-muted font-medium mt-1">{{ stat.label }}</div>
+            <div class="text-xl sm:text-2xl font-extrabold text-[#1b4380]">{{ item.value }}</div>
+            <div class="text-xs font-medium text-brand-muted mt-0.5">{{ item.label }}</div>
           </div>
         }
       </div>
-
     </div>
 
-    <!-- Right Column: Visual Card -->
-    <div class="lg:col-span-5 animate-hero-enter opacity-0 delay-300">
-      <div class="relative bg-white/85 border border-teal-100/90 rounded-2xl p-6 sm:p-8 shadow-xl shadow-teal-900/5 backdrop-blur-md">
-        
-        <!-- Card Header -->
-        <div class="flex justify-between items-center pb-4 border-b border-teal-100">
-          <div class="flex items-center gap-2">
-            <mat-icon class="!text-brand-green">verified</mat-icon>
-            <span class="font-bold text-sm text-brand-navy">Live Tender Activity</span>
+    <!-- Right Column: Structured Portal Overview Card -->
+    <div class="lg:col-span-5">
+      <div class="bg-white/90 backdrop-blur-md border border-teal-100 rounded-2xl p-6 sm:p-7 shadow-xl shadow-teal-900/5 space-y-5">
+        <div class="flex items-center justify-between pb-4 border-b border-teal-100">
+          <div class="flex items-center gap-2.5">
+            <mat-icon class="!text-brand-green">verified_user</mat-icon>
+            <span class="font-bold text-sm text-[#1b4380]">End-to-End Tender Lifecycle</span>
           </div>
-          <span class="text-xs bg-emerald-100 text-brand-green px-2.5 py-1 rounded-full border border-emerald-200/80 font-mono font-semibold">Active</span>
+          <span class="text-[11px] bg-emerald-100 text-brand-green px-2.5 py-0.5 rounded-full font-semibold border border-emerald-200">
+            Live Portal
+          </span>
         </div>
 
-        <!-- Example Tender Items -->
-        <div class="space-y-4 my-6">
-          <div class="p-4 rounded-xl bg-teal-50/50 border border-teal-100 flex justify-between items-center hover:border-brand-green/50 hover:bg-teal-50 transition-all">
+        <div class="space-y-3">
+          <div class="p-4 rounded-xl bg-brand-bg/60 border border-teal-100 flex items-start gap-3">
+            <mat-icon class="!text-brand-blue shrink-0 mt-0.5">publish</mat-icon>
             <div>
-              <p class="text-xs text-brand-blue font-mono font-semibold">TND-2026-8812</p>
-              <p class="text-sm font-semibold text-brand-navy mt-0.5">Cloud Infrastructure</p>
-              <p class="text-xs text-brand-muted mt-1">Closing in 3 days</p>
+              <p class="text-sm font-bold text-[#1b4380]">1. Publish Specifications</p>
+              <p class="text-xs text-brand-muted mt-0.5">Officers publish tenders with official documents and evaluation weights.</p>
             </div>
-            <div class="text-right">
-              <p class="text-sm font-extrabold text-brand-green">$450,000</p>
-              <span class="text-[10px] text-brand-muted bg-white border border-teal-100 px-2 py-0.5 rounded font-medium shadow-xs">12 Bids</span>
+          </div>
+
+          <div class="p-4 rounded-xl bg-brand-bg/60 border border-teal-100 flex items-start gap-3">
+            <mat-icon class="!text-brand-green shrink-0 mt-0.5">upload_file</mat-icon>
+            <div>
+              <p class="text-sm font-bold text-[#1b4380]">2. Submit Verified Bids</p>
+              <p class="text-xs text-brand-muted mt-0.5">Registered suppliers upload financial proposals and supporting files.</p>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-brand-bg/60 border border-teal-100 flex items-start gap-3">
+            <mat-icon class="!text-[#1b4380] shrink-0 mt-0.5">fact_check</mat-icon>
+            <div>
+              <p class="text-sm font-bold text-[#1b4380]">3. Score &amp; Award</p>
+              <p class="text-xs text-brand-muted mt-0.5">Assigned evaluators review submissions fairly and record final awards.</p>
             </div>
           </div>
         </div>
-
-        <!-- Security Banner -->
-        <div class="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200/70 flex items-center gap-3">
-          <mat-icon class="!text-brand-green">security</mat-icon>
-          <p class="text-xs text-brand-navy font-medium leading-relaxed">
-            Encrypted bids stored securely until evaluation.
-          </p>
-        </div>
-
       </div>
     </div>
 

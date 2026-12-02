@@ -1,58 +1,75 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import {
+  AbstractControl,
+  FormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators
+} from '@angular/forms';
+import { Router, RouterModule } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MatInputModule } from '@angular/material/input';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { catchError, of, switchMap } from 'rxjs';
 import { AuthService } from '../../../../core/services/auth';
 
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    RouterModule,
-    MatInputModule,
-    MatFormFieldModule,
-    MatButtonModule,
-    MatIconModule,
-    MatProgressSpinnerModule
-  ],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, MatIconModule],
   templateUrl: './register.html',
   styleUrl: './register.scss'
 })
 export class RegisterComponent {
-  private fb = inject(FormBuilder);
-  private authService = inject(AuthService);
+  private readonly fb = inject(FormBuilder);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
 
-  hidePassword = true;
-  hideConfirmPassword = true;
-  isLoading = false;
-  errorMessage = '';
+  readonly hidePassword = signal(true);
+  readonly hideConfirmPassword = signal(true);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
 
-  registerForm = this.fb.group({
-    fullName: ['', [Validators.required, Validators.minLength(3)]],
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(6)]],
-    confirmPassword: ['', [Validators.required]],
-
-    companyName: ['', [Validators.required, Validators.minLength(2)]],
-    contactPerson: [''], // Removed Validators.required since field isn't in HTML template
-    taxIdNumber: ['', [Validators.required]],
-    businessLicenseNumber: ['', [Validators.required]],
-    phoneNumber: ['', [Validators.required, Validators.pattern('^[0-9+() -]{9,18}$')]], // Relaxed phone pattern
-    address: ['', [Validators.required, Validators.minLength(5)]]
-  }, { validators: this.passwordMatchValidator });
+  readonly registerForm = this.fb.nonNullable.group(
+    {
+      fullName: ['', [Validators.required, Validators.minLength(3)]],
+      email: ['', [Validators.required, Validators.email]],
+      password: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(8),
+          Validators.pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/)
+        ]
+      ],
+      confirmPassword: ['', [Validators.required]],
+      companyName: ['', [Validators.required, Validators.minLength(2)]],
+      taxIdNumber: ['', [Validators.required]],
+      businessLicenseNumber: ['', [Validators.required]],
+      phoneNumber: ['', [Validators.required, Validators.pattern(/^[0-9+() -]{9,18}$/)]],
+      address: ['', [Validators.required, Validators.minLength(5)]]
+    },
+    { validators: this.passwordMatchValidator }
+  );
 
   private passwordMatchValidator(group: AbstractControl): ValidationErrors | null {
     const password = group.get('password')?.value;
     const confirmPassword = group.get('confirmPassword')?.value;
     return password === confirmPassword ? null : { passwordMismatch: true };
+  }
+
+  hasError(controlName: string, errorCode?: string): boolean {
+    const control = this.registerForm.get(controlName);
+    if (!control || !control.touched) return false;
+    return errorCode ? control.hasError(errorCode) : control.invalid;
+  }
+
+  togglePasswordVisibility(): void {
+    this.hidePassword.update((hidden) => !hidden);
+  }
+
+  toggleConfirmPasswordVisibility(): void {
+    this.hideConfirmPassword.update((hidden) => !hidden);
   }
 
   onSubmit(): void {
@@ -61,41 +78,64 @@ export class RegisterComponent {
       return;
     }
 
-    this.isLoading = true;
-    this.errorMessage = '';
-    const formValue = this.registerForm.value;
+    this.isLoading.set(true);
+    this.errorMessage.set('');
 
-    const userData = {
-      fullName: formValue.fullName!,
-      email: formValue.email!,
-      password: formValue.password!
-    };
+    const v = this.registerForm.getRawValue();
+    const email = v.email.trim();
+    const fullName = v.fullName.trim();
 
-    const profileData = {
-      companyName: formValue.companyName!,
-      contactPerson: formValue.contactPerson || formValue.fullName!,
-      taxIdNumber: formValue.taxIdNumber!,
-      businessLicenseNumber: formValue.businessLicenseNumber!,
-      phoneNumber: formValue.phoneNumber!,
-      address: formValue.address!
-    };
-
-    this.authService.registerAndSetupSupplier(userData, profileData).subscribe({
-      next: () => {
-        this.authService.navigateToDashboard();
-      },
-      error: (err: HttpErrorResponse) => {
-        this.isLoading = false;
-        if (err.status === 409) {
-          this.errorMessage = 'A user with this email address already exists.';
-        } else if (err.error?.detail) {
-          this.errorMessage = err.error.detail;
-        } else if (err.error?.title) {
-          this.errorMessage = err.error.title;
-        } else {
-          this.errorMessage = 'Registration failed. Please review your company details and try again.';
+    this.authService
+      .registerAndSetupSupplier(
+        { fullName, email, password: v.password },
+        {
+          companyName: v.companyName.trim(),
+          contactPerson: fullName,
+          taxIdNumber: v.taxIdNumber.trim(),
+          businessLicenseNumber: v.businessLicenseNumber.trim(),
+          phoneNumber: v.phoneNumber.trim(),
+          address: v.address.trim()
         }
+      )
+      .pipe(
+        switchMap(() =>
+          this.authService.login({ email, password: v.password }).pipe(
+            catchError(() => {
+              this.router.navigate(['/auth/login'], { queryParams: { registered: '1' } });
+              return of(null);
+            })
+          )
+        )
+      )
+      .subscribe({
+        next: (tokenResponse) => {
+          this.isLoading.set(false);
+          if (tokenResponse) {
+            this.authService.navigateToDashboard();
+          }
+        },
+        error: (err: HttpErrorResponse) => {
+          this.isLoading.set(false);
+          this.errorMessage.set(this.extractErrorMessage(err));
+        }
+      });
+  }
+
+  private extractErrorMessage(err: HttpErrorResponse): string {
+    if (err.status === 409) {
+      return 'A company account with this email address already exists.';
+    }
+    if (Array.isArray(err.error) && err.error.length > 0) {
+      const descriptions = err.error
+        .map((item: { description?: string }) => item?.description)
+        .filter((desc): desc is string => Boolean(desc));
+      if (descriptions.length > 0) {
+        return descriptions.join(' ');
       }
-    });
+    }
+    if (err.error?.detail) return err.error.detail;
+    if (err.error?.title) return err.error.title;
+    if (err.status === 429) return 'Too many requests. Please wait a few seconds and try again.';
+    return 'Registration failed. Please check your company details and try again.';
   }
 }

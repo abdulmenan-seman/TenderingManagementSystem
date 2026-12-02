@@ -114,5 +114,10 @@ export const routes: Routes = [
       { path: 'notifications', component: EvaluatorNotificationsComponent },
       { path: 'compliance', component: EvaluatorComplianceComponent }
     ]
+  },
+
+  {
+    path: '**',
+    redirectTo: 'app-home'
   }
 ];

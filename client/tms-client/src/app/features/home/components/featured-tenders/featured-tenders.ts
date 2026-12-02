@@ -1,59 +1,53 @@
-import { Component } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatChipsModule } from '@angular/material/chips';
-
-interface Tender {
-  id: string;
-  code: string;
-  title: string;
-  category: string;
-  budget: string;
-  deadline: string;
-  bidsCount: number;
-  status: 'Open' | 'Closing Soon';
-}
+import { catchError, of } from 'rxjs';
+import { TenderService } from '../../../../core/services/tender.service';
+import { AuthService } from '../../../../core/services/auth';
+import { Tender } from '../../../../core/models/tender.model';
 
 @Component({
   selector: 'app-featured-tenders',
   standalone: true,
-  imports: [CommonModule, RouterModule, MatButtonModule, MatIconModule, MatChipsModule],
+  imports: [CommonModule, RouterModule, MatIconModule, CurrencyPipe, DatePipe],
   templateUrl: './featured-tenders.html',
   styleUrls: ['./featured-tenders.scss']
 })
-export class FeaturedTendersComponent {
-  tenders: Tender[] = [
-    {
-      id: '1',
-      code: 'TND-2026-104',
-      title: 'Supply & Delivery of Smart POS Terminals',
-      category: 'Hardware & Devices',
-      budget: '$280,000',
-      deadline: '3 Days left',
-      bidsCount: 8,
-      status: 'Closing Soon'
-    },
-    {
-      id: '2',
-      code: 'TND-2026-109',
-      title: 'Automated Inventory & Warehouse AI Integration',
-      category: 'Software Development',
-      budget: '$520,000',
-      deadline: '12 Days left',
-      bidsCount: 15,
-      status: 'Open'
-    },
-    {
-      id: '3',
-      code: 'TND-2026-112',
-      title: 'Cold Storage Maintenance & HVAC Overhaul',
-      category: 'Infrastructure & Facilities',
-      budget: '$195,000',
-      deadline: '5 Days left',
-      bidsCount: 6,
-      status: 'Closing Soon'
-    }
-  ];
+export class FeaturedTendersComponent implements OnInit {
+  private readonly tenderService = inject(TenderService);
+  readonly authService = inject(AuthService);
+
+  readonly tenders = signal<Tender[]>([]);
+  readonly isLoading = signal(true);
+  readonly searchQuery = signal('');
+
+  readonly filteredTenders = computed(() => {
+    const query = this.searchQuery().trim().toLowerCase();
+    if (!query) return this.tenders();
+    return this.tenders().filter(
+      (tender) =>
+        tender.title.toLowerCase().includes(query) ||
+        tender.referenceNumber.toLowerCase().includes(query)
+    );
+  });
+
+  ngOnInit(): void {
+    this.loadPublicTenders();
+  }
+
+  loadPublicTenders(): void {
+    this.isLoading.set(true);
+    this.tenderService
+      .getPublicTenders(1, 6)
+      .pipe(catchError(() => of({ items: [], pageNumber: 1, pageSize: 6, totalCount: 0, totalPages: 0 })))
+      .subscribe((res) => {
+        this.tenders.set(res.items ?? []);
+        this.isLoading.set(false);
+      });
+  }
+
+  onSearch(event: Event): void {
+    this.searchQuery.set((event.target as HTMLInputElement).value);
+  }
 }

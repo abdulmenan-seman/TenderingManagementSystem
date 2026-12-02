@@ -3,6 +3,6 @@
   <app-navbar />
 }
 
-<main>
+<main [class.pt-20]="!authService.isAuthenticated()">
   <router-outlet />
 </main>

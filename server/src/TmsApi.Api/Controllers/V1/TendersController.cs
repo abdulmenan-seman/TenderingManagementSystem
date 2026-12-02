@@ -47,6 +47,20 @@ public class TendersController : ControllerBase
 
     // ─── READ ────────────────────────────────────────────────────────────────
 
+    /// <summary>Returns a paginated list of publicly visible published tenders.</summary>
+    [HttpGet("public")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetPublic(
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 6,
+        CancellationToken ct = default)
+    {
+        var safePageNumber = Math.Max(1, pageNumber);
+        var safePageSize = Math.Clamp(pageSize, 1, 12);
+        var result = await _mediator.Send(new GetTendersQuery(safePageNumber, safePageSize, "Published"), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result);
+    }
+
     /// <summary>Returns a paginated list of tenders, optionally filtered by status.</summary>
     [HttpGet]
     [Authorize(Roles = "TenderOfficer,Admin,Bidder,Evaluator")]
