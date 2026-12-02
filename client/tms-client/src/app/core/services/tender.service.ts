@@ -28,12 +28,20 @@ export class TenderService {
     return this.http.get<{ id: number; fullName: string; email: string }[]>(`${this.apiUrl}/evaluators`);
   }
 
+  getAssignedEvaluators(tenderId: number): Observable<{ id: number; fullName: string; email: string }[]> {
+    return this.http.get<{ id: number; fullName: string; email: string }[]>(`${this.apiUrl}/${tenderId}/evaluators`);
+  }
+
   getTenderCriteria(id: number): Observable<{ id: number; criteriaName: string; description: string; weightPercentage: number; maxScore: number }[]> {
     return this.http.get<{ id: number; criteriaName: string; description: string; weightPercentage: number; maxScore: number }[]>(`${this.apiUrl}/${id}/evaluation-criteria`);
   }
 
   assignEvaluator(tenderId: number, evaluatorId: number): Observable<void> {
     return this.http.post<void>(`${this.apiUrl}/${tenderId}/evaluators/${evaluatorId}`, {});
+  }
+
+  unassignEvaluator(tenderId: number, evaluatorId: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/${tenderId}/evaluators/${evaluatorId}`);
   }
 
   createEvaluationCriteria(criteria: {
@@ -43,13 +51,19 @@ export class TenderService {
     weightPercentage: number;
     maxScore: number;
   }): Observable<{ id: number }> {
-    return this.http.post<{ id: number }>(`${environment.apiUrl}/evaluation-criteria`, criteria).pipe(
+    const base = environment.apiUrl?.replace(/\/$/, '') || 'http://localhost:5293/api/v1';
+    return this.http.post<{ id: number }>(`${base}/evaluation-criteria`, criteria).pipe(
       tap({
         error: err => this.error.set(
           err?.error?.detail || err?.error?.title || 'Failed to create evaluation criterion.'
         )
       })
     );
+  }
+
+  deleteEvaluationCriteria(id: number): Observable<void> {
+    const base = environment.apiUrl?.replace(/\/$/, '') || 'http://localhost:5293/api/v1';
+    return this.http.delete<void>(`${base}/evaluation-criteria/${id}`);
   }
 
   // ─── READ ──────────────────────────────────────────────────────────────────
@@ -257,16 +271,28 @@ export class TenderService {
    */
   startEvaluation(id: number): Observable<void> {
     return this.http.post<void>(`${this.apiUrl}/${id}/start-evaluation`, {}).pipe(
-      tap(() => this.updateLocalTenderStatus(id, TenderStatus.UnderEvaluation))
+      tap({
+        next: () => this.updateLocalTenderStatus(id, TenderStatus.UnderEvaluation),
+        error: (err) => this.error.set(this.getServerError(err, 'Failed to start evaluation.'))
+      })
     );
   }
 
   /**
-   * Awards a tender under evaluation to the selected winning bid.
+   * Awards a tender under evaluation or closed to the selected winning bid.
    */
-  awardTender(id: number, winningBidId: string): Observable<void> {
-    return this.http.post<void>(`${this.apiUrl}/${id}/award`, { winningBidId }).pipe(
-      tap(() => this.updateLocalTenderStatus(id, TenderStatus.Awarded))
+  awardTender(id: number, winningBidId: number, remarks = ''): Observable<unknown> {
+    const base = environment.apiUrl?.replace(/\/$/, '') || 'http://localhost:5293/api/v1';
+    return this.http.post(`${base}/bid-evaluations/finalize-result`, {
+      tenderId: id,
+      winningBidId,
+      awardedByOfficerId: 0,
+      remarks
+    }).pipe(
+      tap({
+        next: () => this.updateLocalTenderStatus(id, TenderStatus.Awarded),
+        error: (err) => this.error.set(this.getServerError(err, 'Failed to award tender.'))
+      })
     );
   }
 
@@ -275,7 +301,10 @@ export class TenderService {
    */
   closeTender(id: number): Observable<void> {
     return this.http.post<void>(`${this.apiUrl}/${id}/close`, {}).pipe(
-      tap(() => this.updateLocalTenderStatus(id, TenderStatus.Closed))
+      tap({
+        next: () => this.updateLocalTenderStatus(id, TenderStatus.Closed),
+        error: (err) => this.error.set(this.getServerError(err, 'Failed to close tender.'))
+      })
     );
   }
 

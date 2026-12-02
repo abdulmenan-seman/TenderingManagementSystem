@@ -39,7 +39,7 @@ export class AdminDashboardComponent {
   isMobileOpen = signal<boolean>(false);
 
   navItems: NavItem[] = [
-    { label: 'Dashboard', icon: 'dashboard', route: '/dashboard/admin' },
+    { label: 'Dashboard', icon: 'dashboard', route: '/dashboard/admin/overview' },
     { label: 'Tenders', icon: 'gavel', route: '/dashboard/admin/tenders' },
     { label: 'Bids', icon: 'visibility', route: '/dashboard/admin/bids' },
     { label: 'Users', icon: 'group', route: '/dashboard/admin/users' },

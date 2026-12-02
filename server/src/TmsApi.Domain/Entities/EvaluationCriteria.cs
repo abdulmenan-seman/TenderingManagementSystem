@@ -23,8 +23,10 @@ public class EvaluationCriteria
             throw new ArgumentOutOfRangeException(nameof(maxScore), "Max score must be greater than zero.");
 
         TenderId = tenderId;
-         ArgumentException.ThrowIfNullOrWhiteSpace(criteriaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(criteriaName);
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        CriteriaName = criteriaName.Trim();
+        Description = description.Trim();
         WeightPercentage = weightPercentage;
         MaxScore = maxScore;
     }

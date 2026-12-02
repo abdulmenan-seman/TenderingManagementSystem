@@ -22,12 +22,112 @@ public class BidsController : ControllerBase
     private readonly ISender _mediator;
     private readonly TmsDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly INotificationService _notificationService;
 
-    public BidsController(ISender mediator, TmsDbContext context, UserManager<ApplicationUser> userManager)
+    public BidsController(
+        ISender mediator,
+        TmsDbContext context,
+        UserManager<ApplicationUser> userManager,
+        INotificationService notificationService)
     {
         _mediator = mediator;
         _context = context;
         _userManager = userManager;
+        _notificationService = notificationService;
+    }
+
+    [HttpGet]
+    [Authorize(Roles = "TenderOfficer,Admin")]
+    public async Task<IActionResult> GetAllForOfficer(
+        [FromQuery] int? tenderId = null,
+        [FromQuery] string? status = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.Bids
+            .AsNoTracking()
+            .Include(b => b.Tender)
+            .Include(b => b.Documents)
+            .Where(b => !b.IsDeleted && !b.Tender.IsDeleted)
+            .AsQueryable();
+
+        if (tenderId.HasValue && tenderId.Value > 0)
+            query = query.Where(b => b.TenderId == tenderId.Value);
+
+        if (!string.IsNullOrWhiteSpace(status) &&
+            Enum.TryParse<TmsApi.Domain.Entities.BidStatus>(status, true, out var parsedStatus))
+        {
+            query = query.Where(b => b.Status == parsedStatus);
+        }
+
+        var bids = await query
+            .OrderByDescending(b => b.SubmissionDate)
+            .ToListAsync(cancellationToken);
+
+        var supplierIds = bids.Select(b => b.SupplierId).Distinct().ToList();
+        var users = await _context.Users
+            .AsNoTracking()
+            .Where(u => supplierIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, cancellationToken);
+
+        var profiles = await _context.BidderProfiles
+            .AsNoTracking()
+            .Where(p => supplierIds.Contains(p.UserId))
+            .ToDictionaryAsync(p => p.UserId, cancellationToken);
+
+        return Ok(bids.Select(b =>
+        {
+            users.TryGetValue(b.SupplierId, out var user);
+            profiles.TryGetValue(b.SupplierId, out var profile);
+            return new
+            {
+                b.Id,
+                b.TenderId,
+                TenderReferenceNumber = b.Tender.ReferenceNumber,
+                TenderTitle = b.Tender.Title,
+                TenderStatus = b.Tender.Status.ToString(),
+                b.SupplierId,
+                SupplierName = user?.FullName ?? $"Supplier #{b.SupplierId}",
+                SupplierEmail = user?.Email ?? string.Empty,
+                CompanyName = profile?.CompanyName ?? "Registered Vendor",
+                b.FinancialProposalAmount,
+                b.SubmissionDate,
+                Status = b.Status.ToString(),
+                Documents = b.Documents.Select(d => new BidDocumentDto(
+                    d.Id,
+                    d.DocumentType,
+                    d.FileName,
+                    $"/api/v1/bids/documents/{d.Id}/download",
+                    d.UploadedAt)).ToList()
+            };
+        }));
+    }
+
+    public record UpdateBidStatusRequest(string Status);
+
+    [HttpPatch("{bidId:int}/status")]
+    [Authorize(Roles = "TenderOfficer,Admin")]
+    public async Task<IActionResult> UpdateStatus(int bidId, [FromBody] UpdateBidStatusRequest request, CancellationToken cancellationToken)
+    {
+        if (!Enum.TryParse<TmsApi.Domain.Entities.BidStatus>(request.Status, true, out var parsedStatus))
+            return BadRequest(new ProblemDetails { Detail = "Invalid bid status specified." });
+
+        var bid = await _context.Bids
+            .Include(b => b.Tender)
+            .FirstOrDefaultAsync(b => b.Id == bidId && !b.IsDeleted, cancellationToken);
+        if (bid is null)
+            return NotFound();
+
+        bid.UpdateStatus(parsedStatus);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        await _notificationService.SendNotificationAsync(
+            bid.SupplierId,
+            "Bid Status Updated",
+            $"Your bid for '{bid.Tender.Title}' ({bid.Tender.ReferenceNumber}) is now marked as {parsedStatus}.",
+            "BidStatusUpdated",
+            cancellationToken);
+
+        return Ok(new { bid.Id, Status = bid.Status.ToString() });
     }
 
     [HttpPost]
@@ -247,14 +347,23 @@ public class BidsController : ControllerBase
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var bidderId))
             return Unauthorized();
 
-        var bid = await _context.Bids.FirstOrDefaultAsync(
-            b => b.Id == bidId && b.SupplierId == bidderId && !b.IsDeleted, cancellationToken);
+        var bid = await _context.Bids
+            .Include(b => b.Tender)
+            .FirstOrDefaultAsync(b => b.Id == bidId && b.SupplierId == bidderId && !b.IsDeleted, cancellationToken);
         if (bid is null) return NotFound();
 
         try
         {
             bid.Withdraw();
             await _context.SaveChangesAsync(cancellationToken);
+
+            await _notificationService.SendNotificationAsync(
+                bid.Tender.CreatedByOfficerId,
+                "Bid Withdrawn",
+                $"A bidder withdrew Bid #{bid.Id} from '{bid.Tender.Title}' ({bid.Tender.ReferenceNumber}).",
+                "BidWithdrawn",
+                cancellationToken);
+
             return NoContent();
         }
         catch (InvalidOperationException ex)

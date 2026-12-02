@@ -1,4 +1,4 @@
-import { Component, signal, inject } from '@angular/core';
+import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, Router, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../../../core/services/auth';
+import { EvaluatorService } from '../../../core/services/evaluator.service';
 import { NotificationBellComponent } from '../../../core/components/notification-bell/notification-bell';
 
 interface DashboardCard {
@@ -27,27 +28,29 @@ interface NavItem {
   selector: 'app-evaluation-dashboard',
   standalone: true,
   imports: [
-    CommonModule, 
-    RouterLink, 
+    CommonModule,
+    RouterLink,
     RouterLinkActive,
     RouterOutlet,
-    MatIconModule, 
-    MatButtonModule, 
-    MatMenuModule, 
+    MatIconModule,
+    MatButtonModule,
+    MatMenuModule,
     MatTooltipModule,
     NotificationBellComponent
   ],
   templateUrl: './evaluation-dashboard.html',
   styleUrl: './evaluation-dashboard.scss'
 })
-export class EvaluationDashboardComponent {
-  public router = inject(Router);
-  private authService = inject(AuthService);
+export class EvaluationDashboardComponent implements OnInit {
+  readonly router = inject(Router);
+  private readonly authService = inject(AuthService);
+  readonly evaluatorService = inject(EvaluatorService);
 
-  isSidebarCollapsed = signal<boolean>(false);
+  readonly currentUser = this.authService.currentUser;
+  readonly isSidebarCollapsed = signal(false);
+  readonly isMobileOpen = signal(false);
 
-  // Evaluator Specific Navigation Items mapped to real sub-routes
-  navItems: NavItem[] = [
+  readonly navItems: NavItem[] = [
     { label: 'Dashboard', icon: 'home', route: '/dashboard/evaluator' },
     { label: 'Assigned Tenders', icon: 'folder_open', route: '/dashboard/evaluator/assigned-tenders' },
     { label: 'Bid Evaluation', icon: 'fact_check', route: '/dashboard/evaluator/bid-evaluation' },
@@ -56,10 +59,10 @@ export class EvaluationDashboardComponent {
     { label: 'Compliance & Ethics', icon: 'gavel', route: '/dashboard/evaluator/compliance' }
   ];
 
-  dashboardCards: DashboardCard[] = [
+  readonly dashboardCards: DashboardCard[] = [
     {
       title: 'Assigned Tenders',
-      subtitle: 'View Assigned Bids & Documents',
+      subtitle: 'View Assigned Tenders & Criteria',
       icon: 'folder_open',
       bgGradient: 'bg-sky-100',
       iconColor: 'text-blue-600',
@@ -75,7 +78,7 @@ export class EvaluationDashboardComponent {
     },
     {
       title: 'Reports',
-      subtitle: 'Submit Final Evaluation Reports',
+      subtitle: 'Review & Export Your Submitted Scores',
       icon: 'assessment',
       bgGradient: 'bg-indigo-100',
       iconColor: 'text-indigo-700',
@@ -83,7 +86,7 @@ export class EvaluationDashboardComponent {
     },
     {
       title: 'Notifications',
-      subtitle: 'Alerts, Assignments & Deadlines',
+      subtitle: 'Live Assignments & System Alerts',
       icon: 'notifications_active',
       bgGradient: 'bg-amber-100',
       iconColor: 'text-amber-600',
@@ -99,8 +102,20 @@ export class EvaluationDashboardComponent {
     }
   ];
 
+  ngOnInit(): void {
+    this.evaluatorService.loadAssignedTenders().subscribe();
+  }
+
   toggleSidebar(): void {
-    this.isSidebarCollapsed.update(val => !val);
+    this.isSidebarCollapsed.update((val) => !val);
+  }
+
+  toggleMobileSidebar(): void {
+    this.isMobileOpen.update((val) => !val);
+  }
+
+  closeMobileSidebar(): void {
+    this.isMobileOpen.set(false);
   }
 
   logout(): void {

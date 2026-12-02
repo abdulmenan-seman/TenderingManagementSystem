@@ -1,6 +1,6 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   UserListItem,
@@ -9,19 +9,34 @@ import {
   CreateUserDto,
   UpdateUserDto,
   ResetPasswordDto,
-  LoginActivityLog
+  LoginActivityLog,
+  AdminSystemOverview
 } from '../models/user-management.model';
 
 @Injectable({
   providedIn: 'root'
 })
 export class UserManagementService {
-  private http = inject(HttpClient);
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = (environment.apiUrl?.replace(/\/$/, '') || 'http://localhost:5293/api/v1');
+  private readonly usersUrl = `${this.baseUrl}/users`;
+  private readonly authUrl = `${this.baseUrl}/auth`;
 
-  // Type assertion resolves potential environment typing issues
-  private baseUrl = (environment as { apiUrl: string }).apiUrl;
-  private usersUrl = `${this.baseUrl}/users`;
-  private authUrl = `${this.baseUrl}/auth`;
+  readonly overview = signal<AdminSystemOverview | null>(null);
+  readonly loadingOverview = signal(false);
+
+  getSystemOverview(): Observable<AdminSystemOverview> {
+    this.loadingOverview.set(true);
+    return this.http.get<AdminSystemOverview>(`${this.usersUrl}/overview`).pipe(
+      tap({
+        next: (data) => {
+          this.overview.set(data);
+          this.loadingOverview.set(false);
+        },
+        error: () => this.loadingOverview.set(false)
+      })
+    );
+  }
 
   getUsers(query?: UserFilterQuery): Observable<PagedResult<UserListItem>> {
     let params = new HttpParams();
@@ -33,7 +48,6 @@ export class UserManagementService {
       params = params.set('pageSize', query.pageSize);
     }
 
-    // Pointing directly to GET /api/v1/users to fix 404
     return this.http.get<PagedResult<UserListItem>>(`${this.usersUrl}`, { params });
   }
 

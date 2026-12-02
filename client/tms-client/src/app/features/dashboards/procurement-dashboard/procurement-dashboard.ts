@@ -19,13 +19,13 @@ interface NavItem {
   selector: 'app-procurement-dashboard',
   standalone: true,
   imports: [
-    CommonModule, 
+    CommonModule,
     RouterOutlet,
-    RouterLink, 
+    RouterLink,
     RouterLinkActive,
-    MatIconModule, 
-    MatButtonModule, 
-    MatMenuModule, 
+    MatIconModule,
+    MatButtonModule,
+    MatMenuModule,
     MatTooltipModule,
     NotificationBellComponent
   ],
@@ -33,12 +33,13 @@ interface NavItem {
   styleUrl: './procurement-dashboard.scss'
 })
 export class ProcurementDashboardComponent {
-  private authService = inject(AuthService);
-  currentUser = this.authService.currentUser;
+  private readonly authService = inject(AuthService);
+  readonly currentUser = this.authService.currentUser;
 
-  isSidebarCollapsed = signal<boolean>(false);
+  readonly isSidebarCollapsed = signal(false);
+  readonly isMobileOpen = signal(false);
 
-  navItems: NavItem[] = [
+  readonly navItems: NavItem[] = [
     { label: 'Dashboard', icon: 'home', route: '/dashboard/procurement/overview', exact: true },
     { label: 'Tenders', icon: 'assignment', route: '/dashboard/procurement/tenders' },
     { label: 'Bids', icon: 'inventory_2', route: '/dashboard/procurement/bids' },
@@ -49,7 +50,15 @@ export class ProcurementDashboardComponent {
   ];
 
   toggleSidebar(): void {
-    this.isSidebarCollapsed.update(val => !val);
+    this.isSidebarCollapsed.update((val) => !val);
+  }
+
+  toggleMobileSidebar(): void {
+    this.isMobileOpen.update((val) => !val);
+  }
+
+  closeMobileSidebar(): void {
+    this.isMobileOpen.set(false);
   }
 
   logout(): void {

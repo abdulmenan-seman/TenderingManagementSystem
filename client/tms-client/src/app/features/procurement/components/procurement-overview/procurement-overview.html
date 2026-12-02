@@ -1,64 +1,156 @@
-<div class="p-6 max-w-7xl mx-auto space-y-6">
-  <div class="flex justify-between items-center">
-    <h1 class="text-2xl font-bold tracking-tight">Procurement Overview</h1>
-  </div>
+<div class="space-y-6">
+  <!-- Welcome Header -->
+  <section class="rounded-2xl bg-gradient-to-r from-[#1b4380] to-blue-800 text-white p-6 sm:p-8 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6">
+    <div class="space-y-1.5">
+      <p class="text-xs font-bold uppercase tracking-widest text-emerald-300">Procurement Operations</p>
+      <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+        Welcome, {{ authService.currentUser()?.fullName || 'Procurement Officer' }}
+      </h2>
+      <p class="text-xs sm:text-sm text-blue-100 max-w-xl">
+        Manage tender authoring, monitor incoming supplier bids, coordinate evaluators, and finalize awards.
+      </p>
+    </div>
 
-  <!-- Summary Cards -->
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-    <div class="p-4 rounded-xl border bg-card shadow-sm">
-      <p class="text-sm font-medium text-muted-foreground">Total Requests</p>
-      <p class="text-2xl font-bold">{{ procurementService.items().length }}</p>
+    <div class="flex flex-wrap items-center gap-3 shrink-0">
+      <a
+        routerLink="/dashboard/procurement/tenders"
+        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+        <mat-icon class="!w-4 !h-4 !text-base">assignment</mat-icon>
+        <span>Manage Tenders</span>
+      </a>
+      <a
+        routerLink="/dashboard/procurement/bids"
+        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold transition-colors">
+        <mat-icon class="!w-4 !h-4 !text-base">inventory_2</mat-icon>
+        <span>Review Bids</span>
+      </a>
     </div>
-    <div class="p-4 rounded-xl border bg-card shadow-sm">
-      <p class="text-sm font-medium text-muted-foreground">Pending Approval</p>
-      <p class="text-2xl font-bold text-amber-600">{{ procurementService.pendingCount() }}</p>
-    </div>
-    <div class="p-4 rounded-xl border bg-card shadow-sm">
-      <p class="text-sm font-medium text-muted-foreground">Total Committed Budget</p>
-      <p class="text-2xl font-bold text-emerald-600">{{ procurementService.totalBudget() | currency }}</p>
-    </div>
-  </div>
+  </section>
 
-  <!-- Data Table -->
-  <div class="border rounded-lg overflow-hidden">
-    <table class="w-full text-left text-sm">
-      <thead class="bg-muted/50 border-b">
-        <tr>
-          <th class="p-3 font-semibold">ID</th>
-          <th class="p-3 font-semibold">Title</th>
-          <th class="p-3 font-semibold">Category</th>
-          <th class="p-3 font-semibold">Budget</th>
-          <th class="p-3 font-semibold">Status</th>
-          <th class="p-3 font-semibold">Date</th>
-        </tr>
-      </thead>
-      <tbody>
-        @if (procurementService.isLoading()) {
-          <tr>
-            <td colspan="6" class="p-4 text-center">Loading procurements...</td>
-          </tr>
-        } @else {
-          @for (item of procurementService.items(); track item.id) {
-            <tr class="border-b hover:bg-muted/30">
-              <td class="p-3 font-mono font-medium">{{ item.id }}</td>
-              <td class="p-3">{{ item.title }}</td>
-              <td class="p-3">{{ item.category }}</td>
-              <td class="p-3">{{ item.budget | currency }}</td>
-              <td class="p-3">
-                <span class="px-2 py-1 rounded-full text-xs font-semibold"
-                  [ngClass]="{
-                    'bg-amber-100 text-amber-800': item.status === 'Pending',
-                    'bg-emerald-100 text-emerald-800': item.status === 'Approved',
-                    'bg-rose-100 text-rose-800': item.status === 'Rejected'
-                  }">
-                  {{ item.status }}
+  @if (procurementService.error()) {
+    <div class="rounded-xl bg-red-50 border border-red-200 p-4 text-xs font-medium text-red-700">
+      {{ procurementService.error() }}
+    </div>
+  }
+
+  @if (procurementService.overview(); as data) {
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase text-slate-400">Total Tenders</p>
+          <p class="text-2xl font-extrabold text-[#1b4380] mt-1">{{ data.totalTenders }}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">{{ data.draftCount }} Draft · {{ data.publishedCount }} Published</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-blue-50 text-[#1b4380] flex items-center justify-center">
+          <mat-icon>assignment</mat-icon>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase text-slate-400">Bids Received</p>
+          <p class="text-2xl font-extrabold text-sky-700 mt-1">{{ data.totalBids }}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">{{ data.pendingEvaluations }} awaiting decision</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+          <mat-icon>inventory_2</mat-icon>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase text-slate-400">Under Evaluation</p>
+          <p class="text-2xl font-extrabold text-amber-600 mt-1">{{ data.underEvaluationCount }}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">{{ data.awardedCount }} Awarded</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+          <mat-icon>fact_check</mat-icon>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase text-slate-400">Total Tender Budget</p>
+          <p class="text-2xl font-extrabold text-emerald-600 mt-1">{{ data.totalEstimatedBudget | currency:'USD':'symbol':'1.0-0' }}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">{{ data.closedCount }} Closed</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+          <mat-icon>payments</mat-icon>
+        </div>
+      </div>
+    </section>
+
+    <!-- Recent Tenders & Recent Bids -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-[#1b4380] text-base">Recent Tenders</h3>
+            <p class="text-xs text-slate-500">Latest procurement notices</p>
+          </div>
+          <a routerLink="/dashboard/procurement/tenders" class="text-xs font-semibold text-blue-700 hover:underline">
+            Manage all
+          </a>
+        </div>
+
+        <div class="divide-y divide-slate-100">
+          @for (tender of data.recentTenders; track tender.id) {
+            <div class="px-6 py-4 flex items-center justify-between gap-4 hover:bg-slate-50/70">
+              <div class="min-w-0">
+                <span class="text-[11px] font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                  {{ tender.referenceNumber }}
                 </span>
-              </td>
-              <td class="p-3">{{ item.createdAt | date:'mediumDate' }}</td>
-            </tr>
+                <p class="text-sm font-bold text-slate-800 truncate mt-1">{{ tender.title }}</p>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  {{ tender.estimatedBudget | currency:'USD':'symbol':'1.0-0' }} · Closes {{ tender.submissionDeadline | date:'mediumDate' }}
+                </p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 shrink-0">
+                {{ tender.status }}
+              </span>
+            </div>
+          } @empty {
+            <div class="p-8 text-center text-xs text-slate-400">No tenders created yet.</div>
           }
-        }
-      </tbody>
-    </table>
-  </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-[#1b4380] text-base">Latest Incoming Bids</h3>
+            <p class="text-xs text-slate-500">Recent vendor submissions</p>
+          </div>
+          <a routerLink="/dashboard/procurement/bids" class="text-xs font-semibold text-blue-700 hover:underline">
+            View all bids
+          </a>
+        </div>
+
+        <div class="divide-y divide-slate-100">
+          @for (bid of data.recentBids; track bid.id) {
+            <div class="px-6 py-4 flex items-center justify-between gap-4 hover:bg-slate-50/70">
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-800 truncate">
+                  {{ bid.tenderTitle }}
+                </p>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  {{ bid.tenderReferenceNumber }} · {{ bid.financialProposalAmount | currency:'USD':'symbol':'1.0-0' }} · {{ bid.submissionDate | date:'mediumDate' }}
+                </p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 shrink-0">
+                {{ bid.status }}
+              </span>
+            </div>
+          } @empty {
+            <div class="p-8 text-center text-xs text-slate-400">No supplier bids submitted yet.</div>
+          }
+        </div>
+      </div>
+    </section>
+  } @else if (procurementService.isLoading()) {
+    <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-sm text-slate-400">
+      Loading procurement overview...
+    </div>
+  }
 </div>

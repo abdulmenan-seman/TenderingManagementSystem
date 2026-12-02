@@ -1,64 +1,113 @@
-<div class="min-h-screen bg-slate-100 flex font-sans text-slate-800">
+<div class="h-screen h-[100dvh] w-screen bg-slate-100 flex font-sans text-slate-800 overflow-hidden relative">
+
+  <!-- Mobile Backdrop Overlay -->
+  @if (isMobileOpen()) {
+    <div
+      (click)="toggleMobileSidebar()"
+      class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm lg:hidden">
+    </div>
+  }
+
   <!-- Sidebar -->
-  <aside 
-    [ngClass]="isSidebarCollapsed() ? 'w-20' : 'w-64'" 
-    class="bg-[#1b4380] text-white flex flex-col transition-all duration-300 ease-in-out shrink-0 shadow-xl z-20">
-    
+  <aside
+    [ngClass]="{
+      'translate-x-0': isMobileOpen(),
+      '-translate-x-full lg:translate-x-0': !isMobileOpen(),
+      'w-64': !isSidebarCollapsed(),
+      'w-20': isSidebarCollapsed()
+    }"
+    class="fixed lg:static inset-y-0 left-0 z-50 bg-[#1b4380] text-white flex flex-col transition-all duration-300 ease-in-out shrink-0 shadow-xl">
+
     <!-- Sidebar Header & Toggle -->
-    <div class="h-20 flex items-center justify-between px-6 border-b border-blue-900/40">
-      <button 
-        (click)="toggleSidebar()" 
-        class="p-2 rounded-xl hover:bg-white/10 transition-colors text-white focus:outline-none">
+    <div class="h-20 flex items-center justify-between px-4 sm:px-6 border-b border-blue-900/40 shrink-0">
+      <button
+        type="button"
+        (click)="toggleSidebar()"
+        class="hidden lg:flex p-2 rounded-xl hover:bg-white/10 transition-colors text-white focus:outline-none">
         <mat-icon class="!w-7 !h-7 !text-3xl">menu</mat-icon>
       </button>
-      @if (!isSidebarCollapsed()) {
-        <span class="text-xs font-bold uppercase tracking-wider text-blue-200">TMS Portal</span>
+
+      <button
+        type="button"
+        (click)="toggleMobileSidebar()"
+        class="lg:hidden p-2 rounded-xl hover:bg-white/10 transition-colors text-white focus:outline-none">
+        <mat-icon class="!w-6 !h-6">close</mat-icon>
+      </button>
+
+      @if (!isSidebarCollapsed() || isMobileOpen()) {
+        <span class="text-xs font-bold uppercase tracking-wider text-blue-200">TMS Officer</span>
       }
     </div>
 
     <!-- Navigation List -->
-    <nav class="flex-1 px-3 py-6 space-y-2 overflow-y-auto">
+    <nav class="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto">
       @for (item of navItems; track item.label) {
-        <a 
-          [routerLink]="item.route" 
+        <a
+          [routerLink]="item.route"
+          (click)="closeMobileSidebar()"
           routerLinkActive="bg-white/15 text-white font-semibold"
           [routerLinkActiveOptions]="{ exact: item.exact || false }"
-          [matTooltip]="isSidebarCollapsed() ? item.label : ''"
+          [matTooltip]="isSidebarCollapsed() && !isMobileOpen() ? item.label : ''"
           matTooltipPosition="right"
-          [ngClass]="isSidebarCollapsed() ? 'justify-center px-0' : 'px-4'"
-          class="flex items-center gap-4 py-3.5 rounded-xl text-blue-100 hover:bg-white/10 transition-all cursor-pointer group">
+          [ngClass]="isSidebarCollapsed() && !isMobileOpen() ? 'justify-center px-0' : 'px-4'"
+          class="flex items-center gap-4 py-3 rounded-xl text-blue-100 hover:bg-white/10 transition-all cursor-pointer group">
           <mat-icon class="shrink-0 transition-transform duration-200 group-hover:scale-110">{{ item.icon }}</mat-icon>
-          @if (!isSidebarCollapsed()) {
+          @if (!isSidebarCollapsed() || isMobileOpen()) {
             <span class="text-sm font-medium tracking-wide truncate">{{ item.label }}</span>
           }
         </a>
       }
     </nav>
+
+    <!-- Sign Out Footer -->
+    <div class="p-3 border-t border-blue-900/40 shrink-0">
+      <button
+        type="button"
+        (click)="logout()"
+        [ngClass]="isSidebarCollapsed() && !isMobileOpen() ? 'justify-center px-0' : 'px-4'"
+        class="w-full flex items-center gap-4 py-3 rounded-xl text-red-300 hover:bg-red-500/20 hover:text-white transition-all">
+        <mat-icon class="shrink-0">logout</mat-icon>
+        @if (!isSidebarCollapsed() || isMobileOpen()) {
+          <span class="text-sm font-medium truncate">Sign Out</span>
+        }
+      </button>
+    </div>
   </aside>
 
   <!-- Main Viewport Area -->
-  <div class="flex-1 flex flex-col min-w-0">
-    
+  <div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+
     <!-- Header Bar -->
-    <header class="h-20 bg-slate-100/80 backdrop-blur-md px-8 flex items-center justify-between z-10 sticky top-0 border-b border-slate-200/60">
-      <div>
-        <h1 class="text-2xl font-black text-[#1b4380] tracking-tight">Procurement Officer Dashboard</h1>
-        <p class="text-xs font-medium text-slate-500">Tendering Management System</p>
+    <header class="h-20 bg-slate-100/90 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between z-30 sticky top-0 border-b border-slate-200/60 shrink-0">
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          (click)="toggleMobileSidebar()"
+          class="lg:hidden p-2 rounded-xl hover:bg-slate-200/60 text-slate-700">
+          <mat-icon>menu</mat-icon>
+        </button>
+
+        <div>
+          <h1 class="text-xl sm:text-2xl font-black text-[#1b4380] tracking-tight">Procurement Officer Dashboard</h1>
+          <p class="text-[11px] sm:text-xs font-medium text-slate-500">Tendering Management System</p>
+        </div>
       </div>
 
       <!-- Header Action Controls -->
-      <div class="flex items-center gap-6">
+      <div class="flex items-center gap-2 sm:gap-4">
         <app-notification-bell />
 
-        <button mat-button class="!rounded-xl !px-3 !py-2 !text-slate-700 hover:!bg-slate-200/60">
-          <mat-icon class="text-slate-600 mr-2">help_outline</mat-icon>
-          <span class="font-semibold text-sm">Help</span>
-        </button>
+        <a
+          routerLink="/dashboard/procurement/reports"
+          class="hidden sm:inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-slate-700 hover:bg-slate-200/70 transition-colors text-sm font-semibold">
+          <mat-icon class="text-slate-600 !w-5 !h-5 !text-xl">analytics</mat-icon>
+          <span>Reports</span>
+        </a>
 
         <!-- Profile Avatar Menu -->
         <button [matMenuTriggerFor]="profileMenu" class="flex items-center gap-2 p-1 rounded-full hover:ring-4 hover:ring-slate-200 transition-all">
-          <div class="w-11 h-11 rounded-full bg-amber-200 border-2 border-white shadow-md overflow-hidden flex items-center justify-center">
-            <mat-icon class="text-amber-800 !w-8 !h-8 !text-3xl">person</mat-icon>
+          <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-amber-500 text-white border-2 border-white shadow-md flex items-center justify-center font-bold">
+            {{ currentUser()?.fullName?.charAt(0) || 'P' }}
           </div>
         </button>
 
@@ -81,7 +130,7 @@
     </header>
 
     <!-- Operational Hub Workspace Container -->
-    <main class="flex-1 p-8 overflow-y-auto max-w-7xl w-full mx-auto">
+    <main class="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-7xl w-full mx-auto">
       <router-outlet></router-outlet>
     </main>
   </div>

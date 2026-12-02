@@ -87,7 +87,7 @@ public class TendersController : ControllerBase
 
     /// <summary>Returns full detail for a single tender by its integer ID.</summary>
     [HttpGet("{id:int}")]
-    [Authorize(Roles = "TenderOfficer,Admin,Bidder")]
+    [Authorize(Roles = "TenderOfficer,Admin,Bidder,Evaluator")]
     public async Task<IActionResult> GetById(int id, CancellationToken ct)
     {
         var result = await _mediator.Send(new GetTenderByIdQuery(id), ct);
@@ -101,6 +101,62 @@ public class TendersController : ControllerBase
         }
 
         return result.IsSuccess ? Ok(result.Value) : NotFound(result);
+    }
+
+    [HttpGet("overview")]
+    [Authorize(Roles = "TenderOfficer,Admin")]
+    public async Task<IActionResult> GetOverview(CancellationToken ct)
+    {
+        var tenders = await _context.Tenders
+            .AsNoTracking()
+            .Where(t => !t.IsDeleted)
+            .OrderByDescending(t => t.Id)
+            .ToListAsync(ct);
+
+        var totalBids = await _context.Bids.AsNoTracking().CountAsync(b => !b.IsDeleted, ct);
+        var pendingEvaluations = await _context.Bids.AsNoTracking()
+            .CountAsync(b => !b.IsDeleted && (b.Status == TmsApi.Domain.Entities.BidStatus.Submitted || b.Status == TmsApi.Domain.Entities.BidStatus.UnderReview), ct);
+
+        var recentBids = await _context.Bids
+            .AsNoTracking()
+            .Include(b => b.Tender)
+            .Where(b => !b.IsDeleted && !b.Tender.IsDeleted)
+            .OrderByDescending(b => b.SubmissionDate)
+            .Take(5)
+            .Select(b => new
+            {
+                b.Id,
+                b.TenderId,
+                TenderReferenceNumber = b.Tender.ReferenceNumber,
+                TenderTitle = b.Tender.Title,
+                b.FinancialProposalAmount,
+                Status = b.Status.ToString(),
+                b.SubmissionDate
+            })
+            .ToListAsync(ct);
+
+        return Ok(new
+        {
+            totalTenders = tenders.Count,
+            draftCount = tenders.Count(t => t.Status == TmsApi.Domain.Entities.TenderStatus.Draft),
+            publishedCount = tenders.Count(t => t.Status == TmsApi.Domain.Entities.TenderStatus.Published),
+            underEvaluationCount = tenders.Count(t => t.Status == TmsApi.Domain.Entities.TenderStatus.UnderEvaluation),
+            awardedCount = tenders.Count(t => t.Status == TmsApi.Domain.Entities.TenderStatus.Awarded),
+            closedCount = tenders.Count(t => t.Status == TmsApi.Domain.Entities.TenderStatus.Closed),
+            totalEstimatedBudget = tenders.Sum(t => t.EstimatedBudget),
+            totalBids,
+            pendingEvaluations,
+            recentTenders = tenders.Take(5).Select(t => new
+            {
+                t.Id,
+                t.ReferenceNumber,
+                t.Title,
+                t.EstimatedBudget,
+                t.SubmissionDeadline,
+                Status = t.Status.ToString()
+            }),
+            recentBids
+        });
     }
 
     [HttpGet("evaluators")]
@@ -151,24 +207,83 @@ public class TendersController : ControllerBase
         return Ok(new { message = "Evaluator assigned successfully." });
     }
 
+    [HttpGet("{id:int}/evaluators")]
+    [Authorize(Roles = "TenderOfficer,Admin")]
+    public async Task<IActionResult> GetAssignedEvaluators(int id, CancellationToken ct)
+    {
+        var assignedIds = await _context.TenderEvaluatorAssignments
+            .AsNoTracking()
+            .Where(a => a.TenderId == id)
+            .Select(a => a.EvaluatorId)
+            .ToListAsync(ct);
+
+        var evaluators = await _userManager.GetUsersInRoleAsync("Evaluator");
+        return Ok(evaluators
+            .Where(u => assignedIds.Contains(u.Id) && !u.IsDeleted)
+            .Select(u => new { id = u.Id, fullName = u.FullName, email = u.Email }));
+    }
+
+    [HttpDelete("{id:int}/evaluators/{evaluatorId:int}")]
+    [Authorize(Roles = "TenderOfficer,Admin")]
+    public async Task<IActionResult> UnassignEvaluator(int id, int evaluatorId, CancellationToken ct)
+    {
+        var assignment = await _context.TenderEvaluatorAssignments
+            .FirstOrDefaultAsync(a => a.TenderId == id && a.EvaluatorId == evaluatorId, ct);
+        if (assignment is null)
+            return NotFound();
+
+        _context.TenderEvaluatorAssignments.Remove(assignment);
+        await _context.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
     [HttpGet("assigned-to-me")]
-    [Authorize(Roles = "Evaluator")]
+    [Authorize(Roles = "Evaluator,Admin")]
     public async Task<IActionResult> GetAssignedToMe(CancellationToken ct)
     {
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var evaluatorId))
             return Unauthorized();
 
+        var isAdmin = User.IsInRole("Admin");
+
         var tenderIds = _context.TenderEvaluatorAssignments
             .Where(assignment => assignment.EvaluatorId == evaluatorId)
             .Select(assignment => assignment.TenderId);
 
-        var tenders = await _context.Tenders.AsNoTracking()
-            .Where(tender => tenderIds.Contains(tender.Id) && !tender.IsDeleted)
-            .OrderByDescending(tender => tender.Id)
-            .Select(tender => new { tender.Id, tender.Title, Status = tender.Status.ToString() })
+        var tendersQuery = _context.Tenders
+            .AsNoTracking()
+            .Include(t => t.Documents)
+            .Where(t => !t.IsDeleted);
+
+        if (!isAdmin)
+        {
+            tendersQuery = tendersQuery.Where(t => tenderIds.Contains(t.Id));
+        }
+
+        var tenders = await tendersQuery
+            .OrderByDescending(t => t.Id)
             .ToListAsync(ct);
 
-        return Ok(tenders);
+        var loadedIds = tenders.Select(t => t.Id).ToList();
+        var bidCounts = await _context.Bids
+            .AsNoTracking()
+            .Where(b => loadedIds.Contains(b.TenderId) && !b.IsDeleted)
+            .GroupBy(b => b.TenderId)
+            .Select(g => new { TenderId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.TenderId, x => x.Count, ct);
+
+        return Ok(tenders.Select(tender => new
+        {
+            tender.Id,
+            tender.ReferenceNumber,
+            tender.Title,
+            tender.Description,
+            tender.EstimatedBudget,
+            tender.SubmissionDeadline,
+            Status = tender.Status.ToString(),
+            BidCount = bidCounts.GetValueOrDefault(tender.Id, 0),
+            DocumentCount = tender.Documents.Count
+        }));
     }
 
     // ─── UPDATE ──────────────────────────────────────────────────────────────
@@ -208,6 +323,7 @@ public class TendersController : ControllerBase
 
     /// <summary>Uploads a document and attaches it to an existing tender.</summary>
     [HttpPost("{id:int}/documents")]
+    [Authorize(Roles = "TenderOfficer,Admin")]
     [RequestSizeLimit(20 * 1024 * 1024)] // 20 MB max per file
     public async Task<IActionResult> UploadDocument(
         int id,
@@ -255,7 +371,7 @@ public class TendersController : ControllerBase
     }
 
     [HttpGet("documents/{documentId:int}/download")]
-    [Authorize(Roles = "TenderOfficer,Admin,Bidder")]
+    [Authorize(Roles = "TenderOfficer,Admin,Bidder,Evaluator")]
     public async Task<IActionResult> DownloadDocument(int documentId, CancellationToken ct)
     {
         var document = await _context.TenderDocuments

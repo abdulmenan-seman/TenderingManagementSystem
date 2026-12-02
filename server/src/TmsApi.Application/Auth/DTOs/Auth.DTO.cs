@@ -58,3 +58,8 @@ public record ResetPasswordRequestDto(
     string NewPassword,
     bool MustChangePasswordOnLogin
 );
+
+public record ChangePasswordRequestDto(
+    string CurrentPassword,
+    string NewPassword
+);

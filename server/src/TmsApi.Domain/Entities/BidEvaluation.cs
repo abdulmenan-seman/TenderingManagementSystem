@@ -29,4 +29,12 @@ public class BidEvaluation
         Comments = comments;
         EvaluatedAt = DateTime.UtcNow;
     }
+
+    public void UpdateScore(decimal assignedScore, string? comments = null)
+    {
+        if (assignedScore < 0) throw new ArgumentOutOfRangeException(nameof(assignedScore), "Score cannot be negative.");
+        AssignedScore = assignedScore;
+        Comments = comments;
+        EvaluatedAt = DateTime.UtcNow;
+    }
 }

@@ -40,10 +40,36 @@ export const routes: Routes = [
     data: { roles: ['Admin'] },
     loadComponent: () => import('./features/dashboards/admin-dashboard/admin-dashboard').then(m => m.AdminDashboardComponent),
     children: [
+      { path: '', redirectTo: 'overview', pathMatch: 'full' },
+      {
+        path: 'overview',
+        title: 'Admin Overview',
+        loadComponent: () => import('./features/admin/components/admin-overview/admin-overview.component').then(m => m.AdminOverviewComponent)
+      },
+      {
+        path: 'tenders',
+        title: 'Tender Management',
+        loadComponent: () => import('./features/tender/components/tender-management/tender-management').then(m => m.TenderManagementComponent)
+      },
+      {
+        path: 'bids',
+        title: 'Submitted Bids',
+        loadComponent: () => import('./features/procurement/components/procurement-bids/procurement-bids.component').then(m => m.ProcurementBidsComponent)
+      },
       {
         path: 'users',
         component: UserManagementComponent,
         title: 'User Management'
+      },
+      {
+        path: 'reports',
+        title: 'Governance Reports',
+        loadComponent: () => import('./features/admin/components/admin-reports/admin-reports.component').then(m => m.AdminReportsComponent)
+      },
+      {
+        path: 'settings',
+        title: 'Account Settings',
+        loadComponent: () => import('./features/procurement/components/procurement-settings/procurement-settings.component').then(m => m.ProcurementSettingsComponent)
       }
     ]
   },
@@ -121,6 +147,31 @@ export const routes: Routes = [
         path: 'tenders',
         title: 'Tender Management',
         loadComponent: () => import('./features/tender/components/tender-management/tender-management').then(m => m.TenderManagementComponent)
+      },
+      {
+        path: 'bids',
+        title: 'Submitted Bids',
+        loadComponent: () => import('./features/procurement/components/procurement-bids/procurement-bids.component').then(m => m.ProcurementBidsComponent)
+      },
+      {
+        path: 'evaluation',
+        title: 'Evaluation & Scoring',
+        loadComponent: () => import('./features/procurement/components/procurement-evaluation/procurement-evaluation.component').then(m => m.ProcurementEvaluationComponent)
+      },
+      {
+        path: 'awards',
+        title: 'Contract Awards',
+        loadComponent: () => import('./features/procurement/components/procurement-awards/procurement-awards.component').then(m => m.ProcurementAwardsComponent)
+      },
+      {
+        path: 'reports',
+        title: 'Procurement Reports',
+        loadComponent: () => import('./features/procurement/components/procurement-reports/procurement-reports.component').then(m => m.ProcurementReportsComponent)
+      },
+      {
+        path: 'settings',
+        title: 'Account Settings',
+        loadComponent: () => import('./features/procurement/components/procurement-settings/procurement-settings.component').then(m => m.ProcurementSettingsComponent)
       }
     ]
   },

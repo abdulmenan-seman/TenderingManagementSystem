@@ -45,7 +45,7 @@
           [routerLink]="item.route" 
           (click)="isMobileOpen() ? toggleMobileSidebar() : null"
           routerLinkActive="bg-white/15 text-white font-semibold"
-          [routerLinkActiveOptions]="{ exact: item.route === '/dashboard/admin' }"
+          [routerLinkActiveOptions]="{ exact: item.route === '/dashboard/admin/overview' }"
           [matTooltip]="isCollapsed() && !isMobileOpen() ? item.label : ''"
           matTooltipPosition="right"
           [ngClass]="isCollapsed() && !isMobileOpen() ? 'justify-center px-0' : 'px-4'"
@@ -97,7 +97,7 @@
       <div class="flex items-center gap-1 sm:gap-4">
         <app-notification-bell />
 
-        <button mat-button class="!rounded-xl !px-2.5 sm:!px-3 !py-2 !text-slate-700 hover:!bg-slate-200/60 !min-w-0">
+        <button mat-button routerLink="/dashboard/admin/settings" class="!rounded-xl !px-2.5 sm:!px-3 !py-2 !text-slate-700 hover:!bg-slate-200/60 !min-w-0">
           <mat-icon class="text-slate-600 sm:mr-2">settings</mat-icon>
           <span class="hidden md:inline font-semibold text-sm">Settings</span>
         </button>
@@ -105,15 +105,20 @@
         <!-- Profile Menu Trigger -->
         <button [matMenuTriggerFor]="adminMenu" class="flex items-center gap-2 p-1 rounded-full hover:ring-4 hover:ring-slate-200 transition-all ml-1">
           <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-blue-700 text-white border-2 border-white shadow-md overflow-hidden flex items-center justify-center font-bold text-sm sm:text-lg">
-            A
+            {{ authService.currentUser()?.fullName?.charAt(0) || 'A' }}
           </div>
         </button>
 
         <mat-menu #adminMenu="matMenu" xPosition="before" class="!rounded-2xl !py-2">
           <div class="px-4 py-2 border-b border-slate-100">
             <p class="text-xs text-slate-400 font-medium">Logged in as</p>
-            <p class="text-sm font-bold text-slate-800">System Administrator</p>
+            <p class="text-sm font-bold text-slate-800">{{ authService.currentUser()?.fullName || 'System Administrator' }}</p>
+            <p class="text-xs text-slate-500">{{ authService.currentUser()?.email || '' }}</p>
           </div>
+          <button mat-menu-item routerLink="/dashboard/admin/settings">
+            <mat-icon class="!text-slate-600">settings</mat-icon>
+            <span>Account Settings</span>
+          </button>
           <button mat-menu-item (click)="logout()" class="!text-red-600">
             <mat-icon class="!text-red-600">logout</mat-icon>
             <span>Sign Out</span>

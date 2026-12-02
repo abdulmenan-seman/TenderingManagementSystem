@@ -1,7 +1,9 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { TenderService } from '../../../../core/services/tender.service';
+import { ProcurementService, BidScoreSummary } from '../../../../core/services/procurement.service';
 import { Tender, TenderStatus } from '../../../../core/models/tender.model';
 
 @Component({
@@ -12,37 +14,49 @@ import { Tender, TenderStatus } from '../../../../core/models/tender.model';
   styleUrl: './tender-management.scss'
 })
 export class TenderManagementComponent implements OnInit {
-  public tenderService = inject(TenderService);
-  private fb = inject(FormBuilder);
+  readonly tenderService = inject(TenderService);
+  readonly procurementService = inject(ProcurementService);
+  private readonly fb = inject(FormBuilder);
 
   TenderStatus = TenderStatus;
 
   // Pagination & Filter Signals
-  currentPage = signal<number>(1);
-  pageSize = signal<number>(10);
-  selectedStatusFilter = signal<TenderStatus | ''>('');
+  readonly currentPage = signal(1);
+  readonly pageSize = signal(10);
+  readonly selectedStatusFilter = signal<TenderStatus | ''>('');
+  readonly actionSuccess = signal<string | null>(null);
 
   // Modal Signals
-  isFormModalOpen = signal<boolean>(false);
-  isAwardModalOpen = signal<boolean>(false);
-  isAssignmentModalOpen = signal<boolean>(false);
-  isCriteriaModalOpen = signal<boolean>(false);
-  isEditing = signal<boolean>(false);
-  editingTenderId = signal<number | null>(null);
-  selectedTenderForAward = signal<Tender | null>(null);
-  selectedTenderForAssignment = signal<Tender | null>(null);
-  evaluators = signal<{ id: number; fullName: string; email: string }[]>([]);
-  criteria = signal<{ id: number; criteriaName: string; description: string; weightPercentage: number; maxScore: number }[]>([]);
-  selectedEvaluatorId = signal<number | null>(null);
-  selectedTenderForCriteria = signal<Tender | null>(null);
-  criteriaForm!: FormGroup;
-  
+  readonly isFormModalOpen = signal(false);
+  readonly isDetailModalOpen = signal(false);
+  readonly isAwardModalOpen = signal(false);
+  readonly isAssignmentModalOpen = signal(false);
+  readonly isCriteriaModalOpen = signal(false);
+  readonly isEditing = signal(false);
+  readonly editingTenderId = signal<number | null>(null);
+
+  readonly selectedTenderForDetail = signal<Tender | null>(null);
+  readonly selectedTenderForAward = signal<Tender | null>(null);
+  readonly selectedTenderForAssignment = signal<Tender | null>(null);
+  readonly selectedTenderForCriteria = signal<Tender | null>(null);
+
+  readonly evaluators = signal<{ id: number; fullName: string; email: string }[]>([]);
+  readonly assignedEvaluators = signal<{ id: number; fullName: string; email: string }[]>([]);
+  readonly criteria = signal<{ id: number; criteriaName: string; description: string; weightPercentage: number; maxScore: number }[]>([]);
+  readonly awardCandidates = signal<BidScoreSummary[]>([]);
+  readonly selectedEvaluatorId = signal<number | null>(null);
+
+  readonly remainingCriteriaWeight = computed(() =>
+    Math.max(0, 100 - this.criteria().reduce((total, c) => total + c.weightPercentage, 0))
+  );
+
   // File Staging
-  stagedFiles = signal<File[]>([]);
+  readonly stagedFiles = signal<File[]>([]);
 
   // Forms
   tenderForm!: FormGroup;
   awardForm!: FormGroup;
+  criteriaForm!: FormGroup;
 
   ngOnInit(): void {
     this.initForms();
@@ -59,7 +73,8 @@ export class TenderManagementComponent implements OnInit {
     });
 
     this.awardForm = this.fb.group({
-      winningBidId: ['', [Validators.required]]
+      winningBidId: [0, [Validators.required, Validators.min(1)]],
+      remarks: ['']
     });
 
     this.criteriaForm = this.fb.group({
@@ -82,9 +97,15 @@ export class TenderManagementComponent implements OnInit {
     this.loadTenders();
   }
 
+  changePage(nextPage: number): void {
+    this.currentPage.set(nextPage);
+    this.loadTenders();
+  }
+
   // --- Modal Controllers ---
 
   openCreateModal(): void {
+    this.tenderService.error.set(null);
     this.isEditing.set(false);
     this.editingTenderId.set(null);
     this.tenderForm.reset();
@@ -93,6 +114,7 @@ export class TenderManagementComponent implements OnInit {
   }
 
   openEditModal(tender: Tender): void {
+    this.tenderService.error.set(null);
     this.isEditing.set(true);
     this.editingTenderId.set(tender.id);
     this.tenderForm.patchValue({
@@ -100,7 +122,9 @@ export class TenderManagementComponent implements OnInit {
       referenceNumber: tender.referenceNumber,
       description: tender.description,
       estimatedBudget: tender.estimatedBudget,
-      submissionDeadline: tender.submissionDeadline ? new Date(tender.submissionDeadline).toISOString().split('T')[0] : ''
+      submissionDeadline: tender.submissionDeadline
+        ? new Date(tender.submissionDeadline).toISOString().split('T')[0]
+        : ''
     });
     this.stagedFiles.set([]);
     this.isFormModalOpen.set(true);
@@ -110,10 +134,36 @@ export class TenderManagementComponent implements OnInit {
     this.isFormModalOpen.set(false);
   }
 
+  openDetailModal(tender: Tender): void {
+    this.selectedTenderForDetail.set(tender);
+    this.isDetailModalOpen.set(true);
+    this.tenderService.getTenderById(tender.id).subscribe({
+      next: (full) => this.selectedTenderForDetail.set(full)
+    });
+    this.tenderService.getTenderCriteria(tender.id).subscribe((c) => this.criteria.set(c));
+    this.tenderService.getAssignedEvaluators(tender.id).subscribe((e) => this.assignedEvaluators.set(e));
+  }
+
+  closeDetailModal(): void {
+    this.isDetailModalOpen.set(false);
+    this.selectedTenderForDetail.set(null);
+  }
+
   openAwardModal(tender: Tender): void {
+    this.tenderService.error.set(null);
     this.selectedTenderForAward.set(tender);
-    this.awardForm.reset();
+    this.awardCandidates.set([]);
+    this.awardForm.reset({ winningBidId: 0, remarks: '' });
     this.isAwardModalOpen.set(true);
+
+    this.procurementService.loadEvaluationSummary(tender.id).subscribe({
+      next: (summary) => {
+        this.awardCandidates.set(summary.bids ?? []);
+        if (summary.bids?.length > 0) {
+          this.awardForm.patchValue({ winningBidId: summary.bids[0].bidId });
+        }
+      }
+    });
   }
 
   closeAwardModal(): void {
@@ -122,12 +172,16 @@ export class TenderManagementComponent implements OnInit {
   }
 
   openAssignmentModal(tender: Tender): void {
+    this.tenderService.error.set(null);
     this.selectedTenderForAssignment.set(tender);
     this.selectedEvaluatorId.set(null);
     this.criteria.set([]);
+    this.assignedEvaluators.set([]);
     this.isAssignmentModalOpen.set(true);
-    this.tenderService.getEvaluators().subscribe(result => this.evaluators.set(result));
-    this.tenderService.getTenderCriteria(tender.id).subscribe(result => this.criteria.set(result));
+
+    this.tenderService.getEvaluators().subscribe((result) => this.evaluators.set(result));
+    this.tenderService.getAssignedEvaluators(tender.id).subscribe((result) => this.assignedEvaluators.set(result));
+    this.tenderService.getTenderCriteria(tender.id).subscribe((result) => this.criteria.set(result));
   }
 
   closeAssignmentModal(): void {
@@ -139,17 +193,28 @@ export class TenderManagementComponent implements OnInit {
     const tender = this.selectedTenderForAssignment();
     const evaluatorId = this.selectedEvaluatorId();
     if (!tender || !evaluatorId) return;
+
     this.tenderService.assignEvaluator(tender.id, evaluatorId).subscribe({
-      next: () => this.closeAssignmentModal()
+      next: () => {
+        this.tenderService.getAssignedEvaluators(tender.id).subscribe((res) => this.assignedEvaluators.set(res));
+        this.selectedEvaluatorId.set(null);
+        this.showNotice('Evaluator assigned and notified.');
+      }
+    });
+  }
+
+  unassignEvaluator(tenderId: number, evaluatorId: number): void {
+    this.tenderService.unassignEvaluator(tenderId, evaluatorId).subscribe({
+      next: () => {
+        this.assignedEvaluators.update((list) => list.filter((e) => e.id !== evaluatorId));
+      }
     });
   }
 
   openCriteriaModal(tender: Tender): void {
     this.tenderService.error.set(null);
     this.selectedTenderForCriteria.set(tender);
-    this.tenderService.getTenderCriteria(tender.id).subscribe(criteria => {
-      this.criteria.set(criteria);
-    });
+    this.tenderService.getTenderCriteria(tender.id).subscribe((criteria) => this.criteria.set(criteria));
     this.criteriaForm.reset({
       criteriaName: '',
       description: '',
@@ -177,6 +242,7 @@ export class TenderManagementComponent implements OnInit {
     const description = String(formValue.description ?? '').trim();
     const weightPercentage = Number(formValue.weightPercentage);
     const maxScore = Number(formValue.maxScore);
+
     if (!criteriaName || !description) {
       this.tenderService.error.set('Criterion name and description are required.');
       return;
@@ -188,48 +254,53 @@ export class TenderManagementComponent implements OnInit {
       return;
     }
 
-    this.tenderService.createEvaluationCriteria({
-      tenderId: tender.id,
-      criteriaName,
-      description,
-      weightPercentage,
-      maxScore
-    }).subscribe({
+    this.tenderService
+      .createEvaluationCriteria({
+        tenderId: tender.id,
+        criteriaName,
+        description,
+        weightPercentage,
+        maxScore
+      })
+      .subscribe({
+        next: () => {
+          this.tenderService.getTenderCriteria(tender.id).subscribe((criteria) => this.criteria.set(criteria));
+          this.criteriaForm.reset({ criteriaName: '', description: '', weightPercentage: 0, maxScore: 100 });
+          this.showNotice('Evaluation criterion added.');
+        }
+      });
+  }
+
+  deleteCriterion(tenderId: number, criterionId: number): void {
+    this.tenderService.deleteEvaluationCriteria(criterionId).subscribe({
       next: () => {
-        this.tenderService.getTenderCriteria(tender.id).subscribe(criteria => this.criteria.set(criteria));
-        this.closeCriteriaModal();
+        this.criteria.update((list) => list.filter((c) => c.id !== criterionId));
       }
     });
   }
 
-  remainingCriteriaWeight(): number {
-    return Math.max(0, 100 - this.criteria().reduce((total, criterion) => total + criterion.weightPercentage, 0));
-  }
-
   // --- File Handling ---
-  
-  onFileSelected(event: any): void {
-    const files = event.target.files;
+
+  onFileSelected(event: Event): void {
+    const files = (event.target as HTMLInputElement).files;
     if (files && files.length > 0) {
-      const currentFiles = this.stagedFiles();
-      this.stagedFiles.set([...currentFiles, ...Array.from(files as FileList)]);
+      this.stagedFiles.update((current) => [...current, ...Array.from(files)]);
     }
   }
 
   removeFile(index: number): void {
-    const currentFiles = this.stagedFiles();
-    currentFiles.splice(index, 1);
-    this.stagedFiles.set([...currentFiles]);
+    this.stagedFiles.update((current) => current.filter((_, idx) => idx !== index));
   }
 
   // --- Actions ---
 
   saveTender(): void {
-    if (this.tenderForm.invalid) return;
+    if (this.tenderForm.invalid) {
+      this.tenderForm.markAllAsTouched();
+      return;
+    }
 
-    const command = this.tenderForm.getRawValue() as any;
-    
-    // Ensure the date is in the future by setting it to the end of the selected day in UTC
+    const command = this.tenderForm.getRawValue();
     if (command.submissionDeadline) {
       const date = new Date(command.submissionDeadline);
       date.setUTCHours(23, 59, 59, 999);
@@ -239,13 +310,22 @@ export class TenderManagementComponent implements OnInit {
     const files = this.stagedFiles();
 
     if (this.isEditing() && this.editingTenderId()) {
-      this.tenderService.updateTender(this.editingTenderId()!, command).subscribe({
+      const id = this.editingTenderId()!;
+      this.tenderService.updateTender(id, command).subscribe({
         next: () => {
-          this.closeFormModal();
-          this.loadTenders();
-        },
-        error: (err) => {
-          console.error("Failed to update tender:", err);
+          if (files.length > 0) {
+            forkJoin(files.map((f) => this.tenderService.uploadTenderDocument(id, f))).subscribe({
+              next: () => {
+                this.closeFormModal();
+                this.loadTenders();
+                this.showNotice('Tender and documents updated.');
+              }
+            });
+          } else {
+            this.closeFormModal();
+            this.loadTenders();
+            this.showNotice('Tender updated.');
+          }
         }
       });
     } else {
@@ -253,9 +333,7 @@ export class TenderManagementComponent implements OnInit {
         next: () => {
           this.closeFormModal();
           this.loadTenders();
-        },
-        error: (err) => {
-          console.error("Failed to save tender:", err);
+          this.showNotice('Draft tender created.');
         }
       });
     }
@@ -263,36 +341,53 @@ export class TenderManagementComponent implements OnInit {
 
   publish(id: number): void {
     if (confirm('Are you sure you want to publish this tender to bidders?')) {
-      this.tenderService.publishTender(id).subscribe();
+      this.tenderService.publishTender(id).subscribe({
+        next: () => this.showNotice('Tender published and bidders notified.')
+      });
     }
   }
 
   startEvaluation(id: number): void {
     if (confirm('Transition this tender to evaluation phase?')) {
-      this.tenderService.startEvaluation(id).subscribe();
+      this.tenderService.startEvaluation(id).subscribe({
+        next: () => this.showNotice('Tender moved to Under Evaluation.')
+      });
     }
   }
 
   confirmAward(): void {
     if (this.awardForm.invalid || !this.selectedTenderForAward()) return;
-    const bidId = this.awardForm.value.winningBidId;
+    const { winningBidId, remarks } = this.awardForm.getRawValue();
 
-    this.tenderService.awardTender(this.selectedTenderForAward()!.id, bidId).subscribe({
-      next: () => {
-        this.closeAwardModal();
-      }
-    });
+    this.tenderService
+      .awardTender(this.selectedTenderForAward()!.id, Number(winningBidId), remarks || '')
+      .subscribe({
+        next: () => {
+          this.closeAwardModal();
+          this.loadTenders();
+          this.showNotice('Tender awarded and participants notified.');
+        }
+      });
   }
 
   closeTender(id: number): void {
     if (confirm('Are you sure you want to close this tender?')) {
-      this.tenderService.closeTender(id).subscribe();
+      this.tenderService.closeTender(id).subscribe({
+        next: () => this.showNotice('Tender closed.')
+      });
     }
   }
 
   deleteTender(id: number): void {
     if (confirm('Are you sure you want to delete this draft tender?')) {
-      this.tenderService.deleteTender(id).subscribe();
+      this.tenderService.deleteTender(id).subscribe({
+        next: () => this.showNotice('Draft tender deleted.')
+      });
     }
+  }
+
+  private showNotice(message: string): void {
+    this.actionSuccess.set(message);
+    setTimeout(() => this.actionSuccess.set(null), 4000);
   }
 }

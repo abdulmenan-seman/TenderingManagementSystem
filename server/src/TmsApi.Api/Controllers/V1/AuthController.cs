@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 using TmsApi.Application.Auth.DTOs;
+using TmsApi.Application.Common.Interfaces;
 using TmsApi.Domain.Entities;
 using TmsApi.Infrastructure.Identity;
 using TmsApi.Infrastructure.Persistence;
@@ -23,19 +24,22 @@ public class AuthController : ControllerBase
     private readonly ITokenService _tokenService;
     private readonly TmsDbContext _dbContext;
     private readonly IConfiguration _config;
+    private readonly INotificationService _notificationService;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         RoleManager<ApplicationRole> roleManager,
         ITokenService tokenService,
         TmsDbContext dbContext,
-        IConfiguration config)
+        IConfiguration config,
+        INotificationService notificationService)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _tokenService = tokenService;
         _dbContext = dbContext;
         _config = config;
+        _notificationService = notificationService;
     }
 
     [HttpPost("register-bidder")]
@@ -76,9 +80,21 @@ public class AuthController : ControllerBase
             );
 
             _dbContext.BidderProfiles.Add(bidderProfile);
+            _dbContext.AuditLogs.Add(new AuditLog(
+                "REGISTERED_BIDDER",
+                "BidderProfile",
+                user.Id,
+                request.CompanyName,
+                HttpContext.Connection.RemoteIpAddress?.ToString()));
             await _dbContext.SaveChangesAsync();
 
             await transaction.CommitAsync();
+
+            await _notificationService.SendNotificationToRoleAsync(
+                "Admin",
+                "New Vendor Registered",
+                $"Company '{request.CompanyName}' ({user.Email}) created a bidder account.",
+                "VendorRegistered");
 
             return CreatedAtAction(
                 nameof(RegisterBidder), 
@@ -99,8 +115,13 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
     {
         var user = await _userManager.FindByEmailAsync(request.Email);
+        var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString();
         if (user == null || !user.IsActive || user.IsDeleted || !await _userManager.CheckPasswordAsync(user, request.Password))
+        {
+            _dbContext.AuditLogs.Add(new AuditLog("LOGIN_FAILED", "Authentication", user?.Id, request.Email, clientIp));
+            await _dbContext.SaveChangesAsync();
             return Unauthorized(new ProblemDetails { Detail = "Invalid email or password." });
+        }
 
         var roles = await _userManager.GetRolesAsync(user);
         var primaryRole = roles.FirstOrDefault() ?? "Bidder";
@@ -128,6 +149,9 @@ public class AuthController : ControllerBase
         user.RefreshToken = refreshToken;
         user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(expiryDays);
         await _userManager.UpdateAsync(user);
+
+        _dbContext.AuditLogs.Add(new AuditLog("LOGIN_SUCCESS", "Authentication", user.Id, user.Email, clientIp));
+        await _dbContext.SaveChangesAsync();
 
         return Ok(new TokenResponseDto(
             accessToken,
@@ -233,6 +257,14 @@ public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequestDto reque
 
         await _userManager.AddToRoleAsync(user, request.Role);
 
+        _dbContext.AuditLogs.Add(new AuditLog(
+            "CREATED_STAFF",
+            "ApplicationUser",
+            GetCurrentUserId(),
+            $"{user.Email} ({request.Role})",
+            HttpContext.Connection.RemoteIpAddress?.ToString()));
+        await _dbContext.SaveChangesAsync();
+
         return Ok(new UserResponseDto(user.Id, user.Email, user.FullName, request.Role, null));
     }
 
@@ -260,6 +292,20 @@ public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequestDto reque
         await _userManager.RemoveFromRolesAsync(user, currentRoles);
         await _userManager.AddToRoleAsync(user, request.Role);
 
+        _dbContext.AuditLogs.Add(new AuditLog(
+            "UPDATED_STAFF",
+            "ApplicationUser",
+            GetCurrentUserId(),
+            $"{user.Email} ({request.Role})",
+            HttpContext.Connection.RemoteIpAddress?.ToString()));
+        await _dbContext.SaveChangesAsync();
+
+        await _notificationService.SendNotificationAsync(
+            user.Id,
+            "Account Updated",
+            $"Your staff account profile and role ({request.Role}) were updated by an administrator.",
+            "AccountUpdated");
+
         return Ok();
     }
 
@@ -273,6 +319,23 @@ public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequestDto reque
 
         user.IsActive = isActive;
         await _userManager.UpdateAsync(user);
+
+        _dbContext.AuditLogs.Add(new AuditLog(
+            isActive ? "ENABLED_USER" : "DISABLED_USER",
+            "ApplicationUser",
+            GetCurrentUserId(),
+            user.Email,
+            HttpContext.Connection.RemoteIpAddress?.ToString()));
+        await _dbContext.SaveChangesAsync();
+
+        await _notificationService.SendNotificationAsync(
+            user.Id,
+            isActive ? "Account Activated" : "Account Disabled",
+            isActive
+                ? "Your portal account access has been activated by an administrator."
+                : "Your portal account access has been disabled by an administrator.",
+            "AccountStatusChanged");
+
         return Ok();
     }
 
@@ -290,6 +353,45 @@ public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequestDto reque
         if (!result.Succeeded)
             return BadRequest(result.Errors);
 
+        _dbContext.AuditLogs.Add(new AuditLog(
+            "RESET_STAFF_PASSWORD",
+            "ApplicationUser",
+            GetCurrentUserId(),
+            user.Email,
+            HttpContext.Connection.RemoteIpAddress?.ToString()));
+        await _dbContext.SaveChangesAsync();
+
+        await _notificationService.SendNotificationAsync(
+            user.Id,
+            "Password Reset",
+            "An administrator reset your account password.",
+            "PasswordReset");
+
         return Ok(new { message = "Password successfully reset." });
+    }
+
+    private int? GetCurrentUserId()
+    {
+        return int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    [EndpointSummary("Change current authenticated user's password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequestDto request)
+    {
+        var userIdString = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userIdString))
+            return Unauthorized();
+
+        var user = await _userManager.FindByIdAsync(userIdString);
+        if (user == null || user.IsDeleted)
+            return NotFound();
+
+        var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+            return BadRequest(result.Errors);
+
+        return Ok(new { message = "Password updated successfully." });
     }
 }
